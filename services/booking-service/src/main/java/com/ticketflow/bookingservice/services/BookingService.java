@@ -1,5 +1,6 @@
 package com.ticketflow.bookingservice.services;
-
+import org.springframework.cloud.client.circuitbreaker.NoFallbackAvailableException;
+import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
 import com.ticketflow.bookingservice.clients.EventClient;
 import com.ticketflow.bookingservice.dto.EventResponse;
 import com.ticketflow.bookingservice.entities.Booking;
@@ -33,18 +34,45 @@ public class BookingService {
 
         EventResponse event;
 
+
         try {
             event = eventClient.getById(eventId);
-        } catch (FeignException.NotFound exception) {
+
+        } catch (NoFallbackAvailableException
+                 | FeignException
+                 | CallNotPermittedException exception) {
+
+            Throwable cause = exception;
+
+            while (cause != null) {
+                if (cause instanceof CallNotPermittedException) {
+                    System.getLogger(BookingService.class.getName()).log(
+                            System.Logger.Level.INFO,
+                            "Circuit OPEN : appel vers Event Service bloque"
+                    );
+                }
+                if (cause instanceof FeignException.NotFound) {
+                    throw new ResponseStatusException(
+                            HttpStatus.NOT_FOUND,
+                            "Événement introuvable : " + eventId,
+                            exception
+                    );
+                }
+
+                if (cause instanceof FeignException.BadRequest) {
+                    throw new ResponseStatusException(
+                            HttpStatus.BAD_REQUEST,
+                            "Requête refusée par Event Service",
+                            exception
+                    );
+                }
+
+                cause = cause.getCause();
+            }
+
             throw new ResponseStatusException(
-                    HttpStatus.NOT_FOUND,
-                    "Événement introuvable : " + eventId,
-                    exception
-            );
-        } catch (FeignException exception) {
-            throw new ResponseStatusException(
-                    HttpStatus.BAD_GATEWAY,
-                    "Impossible de vérifier l'événement auprès d'Event Service",
+                    HttpStatus.SERVICE_UNAVAILABLE,
+                    "Event Service indisponible : réservation non créée",
                     exception
             );
         }
