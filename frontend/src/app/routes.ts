@@ -1,0 +1,23 @@
+import { Routes } from '@angular/router';
+import { adminGuard, authGuard } from './core/auth.service';
+import { HomeComponent } from './pages/home.component';
+import { CatalogueComponent } from './pages/catalogue.component';
+import { EventComponent } from './pages/event.component';
+import { BookingsComponent } from './pages/bookings.component';
+import { LoginComponent } from './pages/login.component';
+import { AdminCatalogueComponent } from './pages/admin-catalogue.component';
+import { AdminEventFormComponent } from './pages/admin-event-form.component';
+import { ForbiddenComponent } from './pages/forbidden.component';
+
+export const routes: Routes = [
+  { path: '', component: HomeComponent, title: 'TicketFlow — À vous de découvrir' },
+  { path: 'evenements', component: CatalogueComponent, title: 'Le catalogue — TicketFlow' },
+  { path: 'evenements/:id', component: EventComponent, title: 'Événement — TicketFlow' },
+  { path: 'mes-reservations', component: BookingsComponent, canActivate: [authGuard], title: 'Mes réservations — TicketFlow' },
+  { path: 'connexion', component: LoginComponent, title: 'Connexion — TicketFlow' },
+  { path: 'administration', component: AdminCatalogueComponent, canActivate: [adminGuard], title: 'Administration — TicketFlow' },
+  { path: 'administration/nouveau', component: AdminEventFormComponent, canActivate: [adminGuard], title: 'Nouvel événement — TicketFlow' },
+  { path: 'administration/:id', component: AdminEventFormComponent, canActivate: [adminGuard], title: 'Modifier un événement — TicketFlow' },
+  { path: 'acces-refuse', component: ForbiddenComponent, title: 'Accès refusé — TicketFlow' },
+  { path: '**', redirectTo: '' }
+];

@@ -1,0 +1,107 @@
+# Résultats de validation — 8 décembre 2026
+
+## Réservations temporaires et inventaire
+
+- Le build Angular de production et la vérification TypeScript des scénarios Edge passent.
+- Maven verify passe sur les six modules exécutables avec **36 tests, 0 échec et 0 erreur** sur H2. Flyway applique les deux migrations par service.
+- **22 tests ciblés passent aussi sur PostgreSQL 16.16**, dans deux bases vierges distinctes. Ils couvrent le catalogue, les allocations concurrentes, le rapprochement Feign et les contrôles Booking. Le conteneur de test a été arrêté après la recette.
+- InventoryConcurrencyTests oppose deux demandes à une seule place, rejoue les décisions, teste la restitution à l’échéance et vérifie qu’une seule nouvelle demande peut prendre la place restituée. Les tests couvrent le prix figé, la limite par commande, la date de début, la dépublication et la fermeture pendant un blocage.
+- BookingSecurityTests couvre les JWT signés, l’isolation des sujets, les références historiques, la clé rejouée ou réutilisée avec un autre corps, la demande incertaine et le refus HTTP 410 après expiration.
+- BookingResilienceTests exerce OpenFeign et Resilience4j avec un serveur HTTP de test. Après une réponse 503 simulée après enregistrement distant, la reprise utilise le même identifiant et conserve une seule réservation.
+- EventApiTests vérifie la reprise d’une structure historique H2, le catalogue publié, les refus directs et le secret de service de l’API interne. Les bases locales Event et Booking ont été copiées avant leur migration.
+- Les **3 scénarios Edge passent en 2,7 minutes** sur la pile locale migrée. Le test couvre notamment le prix enregistré, l’événement complet après la prise de la dernière place, le rejeu avec la même référence, l’isolation Alice/Bob et le maintien d’une réservation après dépublication.
+- Le test de panne arrête Event Service et reçoit HTTP 202. La demande est toujours en attente après le redémarrage de Booking. Après le redémarrage d’Event, elle est résolue automatiquement et son rejeu renvoie la même référence. Les trois événements historiques de démonstration gardent leurs identifiants.
+
+La recette vérifie les migrations, le stock temporaire et la reprise. Elle ne couvre pas la restauration d’une sauvegarde de production, le paiement ou le transfert du stock temporaire vers des places vendues.
+
+Le [contrat d’inventaire et de réservation](RESERVATIONS-TEMPORAIRES.md) précise les règles et la séparation des deux transactions.
+
+## Administration du catalogue
+
+- Le build Angular de production réussit. La vérification TypeScript des scénarios Playwright et de leur configuration réussit également.
+- Maven verify réussit sur les six services avec **32 tests, 0 échec et 0 erreur**. Les huit tests du module Event Service repassent après le dernier ajustement de validation de la capacité.
+- Les tests Event Service vérifient le cycle brouillon, publication et dépublication, le filtrage avant pagination, la validation du tarif et de la capacité, et le refus des opérations administratives sans rôle ADMIN.
+- Lors du redémarrage sur la base H2 existante, les trois événements historiques restent publics avec leurs identifiants et leurs noms d’origine.
+- Les **trois scénarios Microsoft Edge passent** sur la pile locale. Le nouveau scénario d’administration se termine en 20,1 secondes. La liste administrative a été vérifiée sur bureau et à 390 px.
+- Catalogue-admin crée un brouillon, modifie le lieu, publie l’événement, puis le dépublie depuis Angular. Alice ouvre la fiche publiée et reçoit un HTTP 201 après confirmation de la réservation.
+- Alice et Bob voient le refus d’accès à l’administration. Leurs vrais jetons Keycloak reçoivent un HTTP 403 sur les six opérations administratives, via la Gateway et directement sur Event Service.
+- Après dépublication, l’événement disparaît de la recherche et la fiche publique est introuvable. Une nouvelle réservation reçoit un HTTP 404 via la Gateway et directement sur Booking Service. L’ancienne réservation reste visible pour Alice avec la même référence et le même nom.
+- Les scénarios de catalogue public, PKCE, isolation des réservations et panne réelle d’Event Service repassent. Le prévol CORS de la Gateway autorise PUT depuis Angular (HTTP 200).
+
+Le test navigateur laisse un brouillon dépublié et sa réservation de démonstration dans la base locale.
+
+## Validation initiale du parcours de réservation
+
+## Build Angular
+
+**Réussi** : npm run build, Angular 21.2.27 avec Node 20.19.6.
+
+Build de production final : environ 351 ko bruts, 92 ko de transfert estimé pour les fichiers initiaux. Les polices sont fournies dans les dépendances locales ; le build et l’affichage ne dépendent pas de Google Fonts.
+
+## Backend Maven
+
+**28 tests réussis, 0 échec, 0 erreur, 0 ignoré**, sur les six modules exécutables.
+
+Les contrôles ont été exécutés avec mvn verify puis des reprises ciblées (-rf) après correction des échecs de configuration. Les rapports Surefire finaux de chaque module sont tous verts. La commande complète est documentée pour reproduction ; aucun test n’a été désactivé pour obtenir ce résultat.
+
+| Suite | Tests |
+|---|---:|
+| BookingSecurityTests | 10 |
+| BookingResilienceTests | 1 |
+| BookingServiceApplicationTests | 1 |
+| EventApiTests | 3 |
+| EventServiceApplicationTests | 1 |
+| CustomerControllerTest | 5 |
+| CustomerServiceApplicationTests | 1 |
+| ZCustomerServiceTest | 3 |
+| GatewayApplicationTests | 1 |
+| DiscoveryServerApplicationTests | 1 |
+| ConfigServerApplicationTests | 1 |
+| **Total** | **28** |
+
+BookingSecurityTests passe les requêtes dans la vraie chaîne Spring Security, avec JWT signés RSA et une JWKS HTTP locale. Le client Event est contrôlé dans cette suite. BookingResilienceTests utilise les vrais OpenFeign, Resilience4j et une dépendance HTTP contrôlée, et vérifie aussi qu’un circuit ouvert empêche l’appel sans créer de ligne.
+
+## Parcours réel dans Edge
+
+**2 scénarios réussis en 44,5 secondes**, avec la pile Java complète, Keycloak Docker et les données persistantes. Les comptes ont été connectés via le véritable formulaire Keycloak ; aucune connexion simulée ni password grant.
+
+1. Accueil, catalogue public, recherche sans résultat, retour au catalogue, fiche publique, affichage mobile à 390 px sans débordement horizontal, événement inexistant et message français. Aucune erreur JavaScript relevée dans ce scénario.
+2. Connexion Alice avec Authorization Code et PKCE S256 vérifiés dans l’URL d’autorisation ; retour à la fiche initialement demandée ; ouverture et annulation de la confirmation ; confirmation explicite et création HTTP 201 ; affichage dans Mes réservations ; déconnexion ; connexion Bob dans un contexte séparé ; isolation et contrôles directs d’API ; panne réelle d’Event Service ; redémarrage sans doublon ; déconnexion Bob.
+
+Rapport local : frontend/playwright-report/index.html.
+
+## Sécurité et scénarios métier
+
+| Contrôle | Résultat exécuté |
+|---|---|
+| Catalogue et détail sans connexion | HTTP 200 dans les tests serveur et le navigateur |
+| Réservation anonyme, Gateway et service direct | HTTP 401, aucune création |
+| JWT malformé, signature différente, issuer ou audience incorrects, jeton expiré, sub absent | HTTP 401 dans les tests avec vrais JWT signés |
+| Jeton valide sans rôle CUSTOMER | HTTP 403 |
+| Identifiant de propriétaire injecté dans le JSON | Ignoré ; propriétaire réellement enregistré = sub vérifié |
+| Réservation d’un événement existant | HTTP 201 réel, référence visible dans l’espace Alice |
+| Événement absent | HTTP 404, aucune nouvelle ligne ; vérifié directement et via Gateway |
+| Event Service indisponible | HTTP 503, aucune nouvelle réservation |
+| Arrêt réel du processus Event Service | HTTP 503, nombre de réservations inchangé ; service restauré automatiquement |
+| Anciennes lignes sans propriétaire | Non attribuées et invisibles, y compris par identifiant |
+| Alice et Bob | Listes séparées et lecture de la réservation de l’autre refusée par HTTP 404 |
+| ownerSubject dans la query string | Ne modifie pas l’utilisateur courant |
+| Accès direct à Booking Service | Mêmes contrôles d’identité et de propriété |
+| Création d’événement par Bob | HTTP 403 directement sur Event Service |
+| API d’administration clients | HTTP 401 anonyme, HTTP 403 client, CRUD ADMIN testé |
+| Redémarrage Event Service avec bootstrap DÉMO | Trois événements conservés, aucun doublon |
+| Scripts PowerShell | Aucune erreur de syntaxe ; démarrage complet et scénario de panne exécutés |
+| Git | Branche projet-ticketflow-ui issue du TP5 ; aucun reset, push ou merge vers main |
+
+La configuration du realm a été corrigée pendant l’intégration pour affecter le scope Keycloak basic au client public : il fournit notamment le claim sub obligatoire. Le JSON versionné et le realm local actif incluent ce scope.
+
+## Limites des contrôles
+
+- Aucun scénario requis n’est resté bloqué par un service inaccessible à la fin des vérifications.
+- Tests locaux de démonstration : ce n’est ni un audit de sécurité de production, ni un test de charge ou d’inventaire concurrent.
+- Le CRUD administratif Event/Customer est contrôlé par les tests serveur ; aucune console Angular d’administration n’est livrée.
+- La procédure d’export de l’état effectif Keycloak est documentée ; elle n’a pas été exécutée. Le JSON d’import local est fourni.
+- Le script Stop-Demo a été vérifié syntaxiquement ; l’arrêt complet de la pile n’a pas été exécuté en fin de travail afin de laisser l’application accessible.
+- Le dépôt externe ticketflow-config n’a pas été modifié ou publié. Le profil natif local reste servi par Config Server.
+- Les tests navigateur créent de vraies réservations DÉMO qui restent dans la base locale. Les captures, traces, rapports et données sont ignorés par Git.
+- Paiement, billets, inventaire atomique, Kafka, chatbot, Telegram et les TP6/TP7 ne sont pas inclus. Le détail est dans [DEMONSTRATION.md](DEMONSTRATION.md).

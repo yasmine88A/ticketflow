@@ -1,0 +1,88 @@
+﻿[CmdletBinding()]
+param(
+    [switch]$SkipBuild,
+    [switch]$SeedDemo,
+    [string]$HoldDuration = 'PT10M',
+    [string]$JavaHome = $env:JAVA_HOME
+)
+$ErrorActionPreference = 'Stop'
+$projectRoot = Split-Path $PSScriptRoot -Parent
+Set-Location -LiteralPath $projectRoot
+if (-not $JavaHome) {
+    $candidate = 'C:\Program Files\Java\jdk-21.0.10'
+    if (Test-Path -LiteralPath "$candidate\bin\java.exe") { $JavaHome = $candidate }
+}
+if (-not $JavaHome -or -not (Test-Path -LiteralPath "$JavaHome\bin\java.exe")) {
+    throw 'Définissez JAVA_HOME vers un JDK 21, ou passez -JavaHome.'
+}
+$env:JAVA_HOME = $JavaHome
+$env:PATH = "$JavaHome\bin;$env:PATH"
+$java = Join-Path $JavaHome 'bin\java.exe'
+if (-not (Test-Path -LiteralPath 'frontend\node_modules')) {
+    Push-Location frontend
+    try { npm.cmd ci --no-fund --no-audit; if ($LASTEXITCODE -ne 0) { throw 'npm ci a échoué.' } }
+    finally { Pop-Location }
+}
+if (-not $SkipBuild) {
+    mvn.cmd -B -ntp verify
+    if ($LASTEXITCODE -ne 0) { throw 'La vérification Maven a échoué.' }
+    Push-Location frontend
+    try { npm.cmd run build; if ($LASTEXITCODE -ne 0) { throw 'Le build Angular a échoué.' } }
+    finally { Pop-Location }
+}
+foreach ($port in @(4200,8080,8081,8082,8083,8761,8888)) {
+    if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) {
+        throw "Le port $port est occupé. Arrêtez le service concerné avant de lancer cette pile."
+    }
+}
+$runDir = Join-Path $projectRoot '.local-run'
+$dataDir = Join-Path $projectRoot '.local-data'
+New-Item -ItemType Directory -Path $runDir,$dataDir -Force | Out-Null
+$env:TICKETFLOW_DATA_DIR = $dataDir.Replace('\','/')
+$env:TICKETFLOW_CONFIG_DIR = 'file:' + (Join-Path $projectRoot 'infra\config-local').Replace('\','/')
+$env:TICKETFLOW_INVENTORY_TOKEN = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir
+docker compose -f infra/compose.keycloak.yml up -d --wait
+if ($LASTEXITCODE -ne 0) { throw 'Keycloak ne démarre pas. Vérifiez Docker Desktop.' }
+
+function Wait-Http([string]$Url, [int]$Seconds = 180) {
+    $deadline = (Get-Date).AddSeconds($Seconds)
+    do {
+        try {
+            $response = Invoke-WebRequest -Uri $Url -UseBasicParsing -TimeoutSec 3
+            if ($response.StatusCode -eq 200) { return }
+        } catch {}
+        Start-Sleep -Seconds 2
+    } while ((Get-Date) -lt $deadline)
+    throw "Service indisponible : $Url. Consultez .local-run/*.log."
+}
+function Start-ServiceJar([string]$Name, [string]$Jar, [string[]]$ExtraArgs = @()) {
+    $jarPath = Join-Path $projectRoot $Jar
+    if (-not (Test-Path -LiteralPath $jarPath)) { throw "Jar absent : $jarPath. Relancez sans -SkipBuild." }
+    $arguments = @('-Xms64m','-Xmx256m','-jar',('"' + $jarPath + '"')) + $ExtraArgs
+    $process = Start-Process -FilePath $java -ArgumentList $arguments -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput "$runDir\$Name.log" -RedirectStandardError "$runDir\$Name.err.log"
+    $process.Id | Set-Content -LiteralPath "$runDir\$Name.pid"
+    Write-Host "$Name démarré (PID $($process.Id))."
+}
+Wait-Http 'http://localhost:8180/realms/ticketflow/.well-known/openid-configuration'
+Start-ServiceJar 'config-server' 'services\config-server\target\config-server-0.0.1-SNAPSHOT.jar' @('--spring.profiles.active=native,demo')
+Wait-Http 'http://localhost:8888/actuator/health'
+Start-ServiceJar 'discovery-server' 'services\discovery-server\target\discovery-server-0.0.1-SNAPSHOT.jar'
+Wait-Http 'http://localhost:8761/'
+Start-ServiceJar 'customer-service' 'services\customer-service\target\customer-service-0.0.1-SNAPSHOT.jar'
+Wait-Http 'http://localhost:8081/actuator/health'
+$eventArgs = @()
+if ($SeedDemo) { $eventArgs += '--ticketflow.demo.seed=true' }
+Start-ServiceJar 'event-service' 'services\event-service\target\event-service-0.0.1-SNAPSHOT.jar' $eventArgs
+Wait-Http 'http://localhost:8082/actuator/health'
+Start-ServiceJar 'booking-service' 'services\booking-service\target\booking-service-0.0.1-SNAPSHOT.jar' @("--ticketflow.booking.hold-duration=$HoldDuration")
+Wait-Http 'http://localhost:8083/actuator/health'
+Start-ServiceJar 'gateway' 'services\gateway\target\api-gateway-0.0.1-SNAPSHOT.jar'
+Wait-Http 'http://localhost:8080/actuator/health'
+Wait-Http 'http://localhost:8080/api/v1/events'
+$node = (Get-Command node.exe).Source
+$angularCli = Join-Path $projectRoot 'frontend\node_modules\@angular\cli\bin\ng.js'
+$frontendProcess = Start-Process -FilePath $node -ArgumentList @(('"' + $angularCli + '"'),'serve','--host','localhost','--port','4200') -WorkingDirectory "$projectRoot\frontend" -WindowStyle Hidden -PassThru -RedirectStandardOutput "$runDir\frontend.log" -RedirectStandardError "$runDir\frontend.err.log"
+$frontendProcess.Id | Set-Content -LiteralPath "$runDir\frontend.pid"
+Wait-Http 'http://localhost:4200'
+Write-Host 'TicketFlow est prêt : http://localhost:4200'
+Write-Host 'Les processus continuent en arrière-plan. Arrêt : .\scripts\Stop-Demo.ps1'

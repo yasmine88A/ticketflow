@@ -1,0 +1,115 @@
+import { Injectable, inject } from '@angular/core';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
+
+export interface EventDetails {
+  name: string;
+  description: string;
+  startsAt: string;
+  venue: string;
+  category: string;
+  capacity: number;
+  tiers: TierDetails[];
+}
+export interface TierDetails {
+  label: string;
+  unitPriceMad: number;
+  capacity: number;
+  maxPerOrder: number;
+}
+export interface TicketOffer extends TierDetails {
+  id: number;
+  available: number;
+}
+export interface EventItem {
+  id: number;
+  name: string;
+  description: string | null;
+  startsAt: string | null;
+  venue: string | null;
+  category: string | null;
+  priceMad: number | null;
+  capacity: number | null;
+  tiers: TicketOffer[];
+  availability: 'AVAILABLE' | 'SOLD_OUT' | 'UNAVAILABLE';
+}
+export interface AdminEvent {
+  event: EventItem;
+  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED';
+}
+export interface AdminEventPage {
+  items: AdminEvent[];
+  hasNext: boolean;
+}
+export interface Booking {
+  id: number;
+  eventId: number;
+  eventName: string | null;
+  status: 'HISTORICAL' | 'PENDING' | 'TEMPORARY' | 'EXPIRED' | 'REJECTED';
+  tierLabel: string | null;
+  quantity: number | null;
+  unitPriceMad: number | null;
+  totalMad: number | null;
+  expiresAt: string | null;
+  rejectionCode: string | null;
+}
+export interface ReservationInput {
+  eventId: number;
+  tierId: number;
+  quantity: number;
+}
+
+export const bookingStatus: Record<Booking['status'], string> = {
+  HISTORICAL: 'Réservation historique',
+  PENDING: 'Vérification en cours',
+  TEMPORARY: 'Places bloquées temporairement',
+  EXPIRED: 'Réservation expirée',
+  REJECTED: 'Demande refusée'
+};
+export const bookingRejection: Record<string, string> = {
+  SOLD_OUT: 'Complet pour la quantité demandée.',
+  SALES_CLOSED: 'Les réservations ne sont pas ouvertes.',
+  NOT_FOUND: 'Cet événement est introuvable ou dépublié.',
+  UNKNOWN_TIER: 'Cette catégorie n’est plus proposée.',
+  ORDER_LIMIT: 'La limite de places par commande est dépassée.',
+  EXPIRED: 'Cette demande a expiré.'
+};
+
+@Injectable({ providedIn: 'root' })
+export class ApiService {
+  private readonly http = inject(HttpClient);
+  private readonly adminPath = '/api/v1/admin/events';
+  events(q = '', page = 0) { return this.http.get<EventItem[]>('/api/v1/events', { params: { q, page, size: 12 } }); }
+  event(id: number) { return this.http.get<EventItem>('/api/v1/events/' + id); }
+  reserve(input: ReservationInput, key: string) {
+    return this.http.post<Booking>('/api/v1/bookings', input, { headers: { 'Idempotency-Key': key } });
+  }
+  mine() { return this.http.get<Booking[]>('/api/v1/me/bookings'); }
+  adminEvents(page: number) {
+    return this.http.get<AdminEventPage>(this.adminPath, { params: { page } });
+  }
+  adminEvent(id: number) { return this.http.get<AdminEvent>(this.adminPath + '/' + id); }
+  createEvent(details: EventDetails) { return this.http.post<AdminEvent>(this.adminPath, details); }
+  updateEvent(id: number, details: EventDetails) {
+    return this.http.put<AdminEvent>(this.adminPath + '/' + id, details);
+  }
+  setPublication(id: number, action: 'publish' | 'unpublish' | 'close') {
+    return this.http.post<AdminEvent>(this.adminPath + '/' + id + '/' + action, null);
+  }
+}
+
+export function errorMessage(error: unknown): string {
+  if (!(error instanceof HttpErrorResponse)) return 'Votre session est indisponible. Veuillez vous reconnecter.';
+  const messages: Record<number, string> = {
+    0: 'Le serveur est injoignable. Vérifiez que les services sont démarrés.',
+    400: error.error?.detail ?? 'La demande est invalide. Vérifiez les informations et réessayez.',
+    401: 'Une connexion valide est nécessaire. Connectez-vous à nouveau.',
+    403: 'Votre compte ne dispose pas des droits nécessaires.',
+    404: 'Cet événement ou cette réservation est introuvable.',
+    409: error.error?.detail ?? 'L’état de cet événement ne permet pas cette action.',
+    410: 'Cette demande a expiré. Les places ne sont plus retenues pour cette réservation.',
+    502: 'Un service a renvoyé une réponse invalide. Réessayez plus tard.',
+    503: 'Le service est temporairement indisponible. Réessayez dans quelques instants.',
+    504: 'Le service met trop de temps à répondre. Réessayez dans quelques instants.'
+  };
+  return messages[error.status] ?? 'Une erreur est survenue. Veuillez réessayer.';
+}

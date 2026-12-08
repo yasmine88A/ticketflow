@@ -1,0 +1,151 @@
+import { DatePipe } from '@angular/common';
+import { Component, DestroyRef, ElementRef, inject, signal, ViewChild } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { RouterLink } from '@angular/router';
+import { finalize } from 'rxjs';
+import { AdminEvent, ApiService, errorMessage } from '../core/api.service';
+
+@Component({
+  imports: [DatePipe, RouterLink],
+  template: `
+    <section class="container page admin-page">
+      <div class="section-heading admin-heading">
+        <h1>Administration du catalogue<span class="red">.</span></h1>
+        <a class="button" routerLink="/administration/nouveau">Nouvel événement <span aria-hidden="true">↗</span></a>
+      </div>
+      @if (notice()) { <p class="notice notice-success" role="status">{{ notice() }}</p> }
+      @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
+      @if (loading()) {
+        <div class="loading-state" role="status"><span class="spinner"></span> Chargement des événements…</div>
+      } @else if (loadFailed()) {
+        <button class="button button-outline" (click)="load()">Réessayer</button>
+      } @else {
+        @if (!items().length) {
+          <div class="empty-state"><h2>Aucun événement</h2><p>Créez un brouillon pour commencer à préparer le catalogue.</p></div>
+        }
+        <ul class="catalogue-admin-list" aria-label="Événements du catalogue">
+          @for (item of items(); track item.event.id) {
+            <li class="catalogue-admin-row">
+              <div class="admin-event-summary">
+                <span class="event-status" [class.event-status-published]="item.status === 'PUBLISHED'">
+                  {{ item.status === 'PUBLISHED' ? 'Publié' : item.status === 'CLOSED' ? 'Fermé' : 'Brouillon' }}
+                </span>
+                <h2>{{ item.event.name }}</h2>
+                @if (item.event.startsAt || item.event.venue) {
+                  <p>
+                    @if (item.event.startsAt) { {{ item.event.startsAt | date:'medium' }} }
+                    @if (item.event.startsAt && item.event.venue) { · }
+                    {{ item.event.venue }}
+                  </p>
+                }
+              </div>
+              <div class="admin-row-actions">
+                @if (item.status === 'DRAFT') {
+                  <a class="button button-small button-outline" [routerLink]="['/administration', item.event.id]">Modifier</a>
+                  <button class="button button-small" [disabled]="busy()" (click)="changePublication(item, 'publish')">Publier</button>
+                } @else if (item.status === 'PUBLISHED') {
+                  <a class="button button-small button-outline" [routerLink]="['/evenements', item.event.id]">Voir la fiche</a>
+                  <button class="button button-small button-outline" [disabled]="busy()" (click)="askToChange(item, 'unpublish', $event)">Dépublier</button>
+                  <button class="button button-small button-outline" [disabled]="busy()" (click)="askToChange(item, 'close', $event)">Fermer</button>
+                }
+              </div>
+            </li>
+          }
+        </ul>
+        @if (page() > 0 || hasNext()) {
+          <nav class="pagination" aria-label="Pagination administrative">
+            <button class="button button-outline" [disabled]="page() === 0 || busy()" (click)="load(page() - 1)">← Précédent</button>
+            <button class="button button-outline" [disabled]="!hasNext() || busy()" (click)="load(page() + 1)">Suivant →</button>
+          </nav>
+        }
+      }
+      <dialog #confirmation class="confirmation-dialog" aria-labelledby="unpublish-title" (close)="restoreFocus()">
+        <div class="dialog-content">
+          <h2 id="unpublish-title">{{ pendingAction() === 'close' ? 'Fermer définitivement cet événement ?' : 'Dépublier cet événement ?' }}</h2>
+          <p><strong>{{ pending()?.event?.name }}</strong> disparaîtra du catalogue. Les réservations enregistrées resteront dans l’espace de leurs propriétaires.</p>
+          <div class="dialog-actions">
+            <button class="button button-outline" (click)="confirmation.close()" autofocus>Annuler</button>
+            <button class="button" (click)="confirmChange()">{{ pendingAction() === 'close' ? 'Confirmer la fermeture' : 'Confirmer la dépublication' }}</button>
+          </div>
+        </div>
+      </dialog>
+    </section>
+  `
+})
+export class AdminCatalogueComponent {
+  private readonly api = inject(ApiService);
+  private readonly destroyRef = inject(DestroyRef);
+  private opener?: HTMLButtonElement;
+  @ViewChild('confirmation') confirmation?: ElementRef<HTMLDialogElement>;
+
+  readonly items = signal<AdminEvent[]>([]);
+  readonly page = signal(0);
+  readonly hasNext = signal(false);
+  readonly loading = signal(true);
+  readonly loadFailed = signal(false);
+  readonly busy = signal(false);
+  readonly error = signal('');
+  readonly notice = signal('');
+  readonly pending = signal<AdminEvent | null>(null);
+  readonly pendingAction = signal<'unpublish' | 'close'>('unpublish');
+
+  constructor() {
+    this.load();
+  }
+
+  load(page = this.page()): void {
+    this.loading.set(true);
+    this.loadFailed.set(false);
+    this.error.set('');
+    this.api.adminEvents(page).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.loading.set(false))
+    ).subscribe({
+      next: result => {
+        this.items.set(result.items);
+        this.page.set(page);
+        this.hasNext.set(result.hasNext);
+      },
+      error: error => {
+        this.loadFailed.set(true);
+        this.error.set(errorMessage(error));
+      }
+    });
+  }
+
+  askToChange(item: AdminEvent, action: 'unpublish' | 'close', event: MouseEvent): void {
+    this.opener = event.currentTarget as HTMLButtonElement;
+    this.pending.set(item);
+    this.pendingAction.set(action);
+    this.confirmation?.nativeElement.showModal();
+  }
+
+  restoreFocus(): void {
+    this.opener?.focus();
+    this.opener = undefined;
+    this.pending.set(null);
+  }
+
+  confirmChange(): void {
+    const item = this.pending();
+    this.confirmation?.nativeElement.close();
+    if (item) this.changePublication(item, this.pendingAction());
+  }
+
+  changePublication(item: AdminEvent, action: 'publish' | 'unpublish' | 'close'): void {
+    if (this.busy()) return;
+    this.busy.set(true);
+    this.error.set('');
+    this.notice.set('');
+    this.api.setPublication(item.event.id, action).pipe(
+      takeUntilDestroyed(this.destroyRef),
+      finalize(() => this.busy.set(false))
+    ).subscribe({
+      next: updated => {
+        this.items.update(items => items.map(value => value.event.id === updated.event.id ? updated : value));
+        this.notice.set(action === 'publish' ? 'Événement publié.' : action === 'close' ? 'Événement fermé.' : 'Événement dépublié.');
+      },
+      error: error => this.error.set(errorMessage(error))
+    });
+  }
+}

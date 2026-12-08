@@ -1,10 +1,20 @@
 package com.ticketflow.bookingservice.entities;
 
+import com.ticketflow.bookingservice.dto.CreateBookingRequest;
+import com.ticketflow.bookingservice.dto.HoldDecision;
+import com.ticketflow.bookingservice.dto.HoldDecision.Outcome;
+import com.ticketflow.bookingservice.dto.HoldRequest;
+import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.UUID;
 
 @Entity
 @Table(name = "bookings")
@@ -16,12 +26,94 @@ public class Booking {
 
     private Long eventId;
 
+    // Nullable for TP reservations: an old row must never acquire an owner implicitly.
+    private String ownerSubject;
+
+    private String eventName;
+    private UUID idempotencyKey;
+    private UUID operationId;
+    private Long tierId;
+
+    @Column(length = 100)
+    private String tierLabel;
+
+    private Integer quantity;
+
+    @Column(precision = 10, scale = 2)
+    private BigDecimal unitPriceMad;
+
+    @Column(precision = 20, scale = 2)
+    private BigDecimal totalMad;
+
+    private Instant requestedUntil;
+    private Instant expiresAt;
+    private Instant nextAttemptAt;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 24)
+    private Outcome outcome;
+
     protected Booking() {
     }
 
     public Booking(Long eventId) {
         this.eventId = eventId;
     }
+
+    public Booking(Long eventId, String ownerSubject, String eventName) {
+        this.eventId = eventId;
+        this.ownerSubject = ownerSubject;
+        this.eventName = eventName;
+    }
+
+    public Booking(CreateBookingRequest request, String owner, UUID key, Instant deadline, Instant retryAt) {
+        this.eventId = request.eventId();
+        this.tierId = request.tierId();
+        this.quantity = request.quantity();
+        this.ownerSubject = owner;
+        this.idempotencyKey = key;
+        this.operationId = UUID.randomUUID();
+        this.requestedUntil = deadline;
+        this.nextAttemptAt = retryAt;
+        this.outcome = Outcome.PENDING;
+    }
+
+    public HoldRequest holdRequest() {
+        return new HoldRequest(eventId, tierId, quantity, requestedUntil);
+    }
+
+    public boolean matches(CreateBookingRequest request) {
+        return eventId.equals(request.eventId()) && tierId.equals(request.tierId())
+                && quantity.equals(request.quantity());
+    }
+
+    public void apply(HoldDecision decision) {
+        outcome = decision.outcome();
+        eventName = decision.eventName();
+        tierLabel = decision.tierLabel();
+        unitPriceMad = decision.unitPriceMad();
+        totalMad = decision.totalMad();
+        expiresAt = decision.expiresAt();
+        nextAttemptAt = null;
+    }
+
+    public void retryAt(Instant time) { nextAttemptAt = time; }
+    public UUID getOperationId() { return operationId; }
+    public Long getTierId() { return tierId; }
+    public String getTierLabel() { return tierLabel; }
+    public Integer getQuantity() { return quantity; }
+    public BigDecimal getUnitPriceMad() { return unitPriceMad; }
+    public BigDecimal getTotalMad() { return totalMad; }
+    public Instant getExpiresAt() { return expiresAt; }
+    public Outcome getOutcome() { return outcome; }
+
+    public boolean visible() {
+        return outcome == null || outcome == Outcome.HELD || outcome == Outcome.PENDING;
+    }
+
+    public String getOwnerSubject() { return ownerSubject; }
+
+    public String getEventName() { return eventName; }
 
     public Long getId() {
         return id;

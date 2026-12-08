@@ -1,0 +1,191 @@
+.admin-page {
+  max-width: 1040px;
+}
+.admin-heading {
+  align-items: flex-start;
+}
+.admin-heading h1 {
+  font-size: clamp(2.4rem, 5vw, 4rem);
+}
+.admin-heading .button {
+  flex-shrink: 0;
+}
+.catalogue-admin-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  border-top: 1px solid var(--line);
+}
+.catalogue-admin-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 20px 0;
+  border-bottom: 1px solid var(--line);
+}
+.admin-event-summary {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.admin-event-summary h2 {
+  font-size: 1.4rem;
+  margin-block: 8px 4px;
+}
+.admin-event-summary p,
+.event-card-meta {
+  color: var(--muted);
+  font-size: .9rem;
+}
+.event-card-meta {
+  margin: -12px 0 18px;
+  overflow-wrap: anywhere;
+}
+.event-status {
+  display: inline-block;
+  padding: 3px 8px;
+  background: var(--paper);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: .76rem;
+  font-weight: 700;
+}
+.event-status-published {
+  color: #285a37;
+  background: #f0faf3;
+  border-color: #b9dec3;
+}
+.admin-row-actions,
+.admin-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.admin-row-actions {
+  flex-shrink: 0;
+}
+.catalogue-form {
+  margin-top: 28px;
+  padding: clamp(16px, 4vw, 32px);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--paper);
+}
+.catalogue-form fieldset {
+  border: 0;
+  padding: 0;
+  margin: 0;
+  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px 24px;
+}
+.admin-field {
+  display: grid;
+  align-content: start;
+  gap: 5px;
+  font-size: .9rem;
+  min-width: 0;
+}
+.admin-field-wide {
+  grid-column: 1 / -1;
+}
+.admin-field label {
+  font-weight: 700;
+}
+.admin-field select,
+.admin-field input,
+.admin-field textarea {
+  min-width: 0;
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid #bdbab6;
+  border-radius: 4px;
+  font: inherit;
+  color: var(--ink);
+  background: white;
+}
+.admin-field textarea {
+  resize: vertical;
+}
+.admin-field textarea:focus-visible {
+  outline: 3px solid var(--red);
+  outline-offset: 4px;
+}
+.admin-field small {
+  font-size: .8rem;
+  color: var(--muted);
+}
+.admin-form-actions {
+  margin-top: 24px;
+}
+.event-description {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.event-facts {
+  margin: 24px 0;
+  border-top: 1px solid var(--line);
+}
+.event-facts > div {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 12px;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: .83rem;
+}
+.event-facts dt {
+  color: var(--muted);
+}
+.event-facts dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 700;
+  overflow-wrap: anywhere;
+}
+.reservation-choice, .ticket-tier-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  margin-bottom: 18px;
+}
+.reservation-choice {
+  grid-template-columns: minmax(0, 3fr) minmax(72px, 1fr);
+}
+.reservation-total {
+  grid-column: 1 / -1;
+}
+.reservation-total strong {
+  margin-left: 8px;
+}
+.ticket-tiers h2 {
+  font-size: 1.4rem;
+  margin-bottom: 8px;
+}
+.ticket-tier-fields {
+  padding: 15px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.ticket-tiers > .button {
+  justify-self: start;
+}
+.event-card-copy .event-card-meta + .event-card-meta {
+  margin-top: 0;
+}
+@media (max-width: 740px) {
+  .site-header .nav nav {
+    column-gap: 16px;
+    flex-wrap: wrap;
+  }
+  .catalogue-admin-row {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+  .catalogue-form fieldset {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

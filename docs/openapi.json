@@ -1,0 +1,948 @@
+{
+  "openapi": "3.0.3",
+  "info": {
+    "title": "TicketFlow — catalogue et réservations",
+    "version": "0.3.0",
+    "description": "Catalogue publié et réservations temporaires. Les API d’inventaire internes ne passent pas par Gateway."
+  },
+  "servers": [
+    {
+      "url": "http://localhost:8080"
+    }
+  ],
+  "paths": {
+    "/api/v1/events": {
+      "get": {
+        "summary": "Catalogue public paginé des événements publiés",
+        "security": [],
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "maxLength": 100,
+              "default": ""
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 12
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tableau trié par identifiant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Event"
+                  }
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Demande invalide"
+          }
+        }
+      },
+      "post": {
+        "summary": "Créer un brouillon historique avec le nom seul (ADMIN)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "name"
+                ],
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 255
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Brouillon créé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Demande invalide"
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle insuffisant"
+          }
+        }
+      }
+    },
+    "/api/v1/events/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Détail public",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Événement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Event"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Événement absent du catalogue publié"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings": {
+      "post": {
+        "summary": "Bloquer des places temporairement (CUSTOMER)",
+        "description": "Le propriétaire est le sujet JWT vérifié. La clé UUID est propre au client. Rejouer la même clé et le même corps en cas de résultat incertain.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "eventId",
+                  "tierId",
+                  "quantity"
+                ],
+                "properties": {
+                  "eventId": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  },
+                  "tierId": {
+                    "type": "integer",
+                    "format": "int64",
+                    "minimum": 1
+                  },
+                  "quantity": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 100
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Places bloquées jusqu’à expiresAt, avec prix et total figés",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Demande invalide"
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle insuffisant"
+          },
+          "404": {
+            "description": "Événement absent du catalogue publié"
+          },
+          "503": {
+            "description": "Configuration du service de réservation indisponible"
+          },
+          "200": {
+            "description": "Rejeu d’une réservation temporaire existante",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Demande durable en attente d’une décision d’inventaire",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Quantité indisponible, catégorie périmée, vente fermée ou clé déjà utilisée pour une autre demande"
+          },
+          "410": {
+            "description": "Demande expirée"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/me/bookings": {
+      "get": {
+        "summary": "Mes réservations (CUSTOMER)",
+        "description": "Seules les réservations du sub vérifié sont renvoyées, triées par identifiant décroissant. Les lignes anciennes sans propriétaire sont exclues.",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Réservations propres",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Booking"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle insuffisant"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Ma réservation par identifiant (CUSTOMER)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Réservation du propriétaire",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle insuffisant"
+          },
+          "404": {
+            "description": "Ressource absente ou appartenant à un autre utilisateur"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/events": {
+      "get": {
+        "summary": "Lister publications et brouillons (ADMIN)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "page",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 10000,
+              "default": 0
+            }
+          },
+          {
+            "name": "size",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100,
+              "default": 20
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Événements par ID décroissant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEventPage"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Demande invalide"
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle ADMIN requis"
+          }
+        }
+      },
+      "post": {
+        "summary": "Créer un brouillon complet (ADMIN)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventDetails"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Brouillon créé",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Demande invalide"
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle ADMIN requis"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/events/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Lire la fiche administrative (ADMIN)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Événement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEvent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle ADMIN requis"
+          },
+          "404": {
+            "description": "Événement introuvable"
+          }
+        }
+      },
+      "put": {
+        "summary": "Modifier un brouillon (ADMIN)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/EventDetails"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Brouillon modifié",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEvent"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Demande invalide"
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle ADMIN requis"
+          },
+          "404": {
+            "description": "Événement introuvable"
+          },
+          "409": {
+            "description": "Événement non modifiable ou réservations temporaires actives"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/events/{id}/publish": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "post": {
+        "summary": "Publier un brouillon complet (ADMIN)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Statut appliqué",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEvent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle ADMIN requis"
+          },
+          "404": {
+            "description": "Événement introuvable"
+          },
+          "409": {
+            "description": "Brouillon incomplet"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/events/{id}/unpublish": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "post": {
+        "summary": "Dépublier un événement (ADMIN)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Statut appliqué",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEvent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle ADMIN requis"
+          },
+          "404": {
+            "description": "Événement introuvable"
+          }
+        }
+      }
+    },
+    "/api/v1/admin/events/{id}/close": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64"
+          }
+        }
+      ],
+      "post": {
+        "summary": "Fermer définitivement un événement publié (ADMIN)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Statut appliqué",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminEvent"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle ADMIN requis"
+          },
+          "404": {
+            "description": "Événement introuvable"
+          },
+          "409": {
+            "description": "L’événement doit être publié avant la fermeture"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "bearerAuth": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Keycloak realm ticketflow, audience ticketflow-api, rôles CUSTOMER ou ADMIN selon l'endpoint. Angular : client public ticketflow-web, Authorization Code + PKCE S256."
+      }
+    },
+    "schemas": {
+      "Event": {
+        "type": "object",
+        "required": [
+          "id",
+          "name"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000,
+            "nullable": true
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "venue": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255,
+            "nullable": true
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100,
+            "nullable": true
+          },
+          "priceMad": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 99999999.99,
+            "multipleOf": 0.01,
+            "description": "Tarif indicatif en MAD",
+            "nullable": true
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "Capacité annoncée, indépendante des réservations enregistrées",
+            "nullable": true
+          },
+          "tiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/TicketOffer"
+            }
+          },
+          "availability": {
+            "type": "string",
+            "enum": [
+              "AVAILABLE",
+              "SOLD_OUT",
+              "UNAVAILABLE"
+            ]
+          }
+        }
+      },
+      "Booking": {
+        "type": "object",
+        "required": [
+          "id",
+          "eventId",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "eventId": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "eventName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Nom réellement renvoyé par Event Service lors de la création"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "HISTORICAL",
+              "PENDING",
+              "TEMPORARY",
+              "EXPIRED",
+              "REJECTED"
+            ]
+          },
+          "tierId": {
+            "type": "integer",
+            "format": "int64",
+            "nullable": true
+          },
+          "tierLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "quantity": {
+            "type": "integer",
+            "nullable": true
+          },
+          "unitPriceMad": {
+            "type": "number",
+            "nullable": true
+          },
+          "totalMad": {
+            "type": "number",
+            "nullable": true
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "rejectionCode": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "EventDetails": {
+        "type": "object",
+        "required": [
+          "name",
+          "description",
+          "startsAt",
+          "venue",
+          "category",
+          "capacity",
+          "tiers"
+        ],
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "description": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 4000
+          },
+          "startsAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "venue": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 255
+          },
+          "category": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647,
+            "description": "Capacité annoncée, indépendante des réservations enregistrées"
+          },
+          "tiers": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 12,
+            "items": {
+              "$ref": "#/components/schemas/TierDetails"
+            }
+          }
+        }
+      },
+      "AdminEvent": {
+        "type": "object",
+        "required": [
+          "event",
+          "status"
+        ],
+        "properties": {
+          "event": {
+            "$ref": "#/components/schemas/Event"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "PUBLISHED",
+              "CLOSED"
+            ]
+          }
+        }
+      },
+      "AdminEventPage": {
+        "type": "object",
+        "required": [
+          "items",
+          "hasNext"
+        ],
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminEvent"
+            }
+          },
+          "hasNext": {
+            "type": "boolean"
+          }
+        }
+      },
+      "TierDetails": {
+        "type": "object",
+        "required": [
+          "label",
+          "unitPriceMad",
+          "capacity",
+          "maxPerOrder"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "unitPriceMad": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 99999999.99,
+            "multipleOf": 0.01
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maxPerOrder": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          }
+        }
+      },
+      "TicketOffer": {
+        "type": "object",
+        "required": [
+          "label",
+          "unitPriceMad",
+          "capacity",
+          "maxPerOrder",
+          "id",
+          "available"
+        ],
+        "properties": {
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "unitPriceMad": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 99999999.99,
+            "multipleOf": 0.01
+          },
+          "capacity": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "maxPerOrder": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "id": {
+            "type": "integer",
+            "format": "int64"
+          },
+          "available": {
+            "type": "integer",
+            "minimum": 0
+          }
+        }
+      }
+    }
+  }
+}

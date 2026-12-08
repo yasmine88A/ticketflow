@@ -1,0 +1,18 @@
+﻿param([Parameter(Mandatory)][string]$DataDirectory)
+$ErrorActionPreference = 'Stop'
+if ($env:TICKETFLOW_INVENTORY_TOKEN) {
+    if ($env:TICKETFLOW_INVENTORY_TOKEN.Length -lt 32) { throw 'Token interne trop court.' }
+    return $env:TICKETFLOW_INVENTORY_TOKEN
+}
+
+$credentialFile = Join-Path $DataDirectory 'inventory-token'
+if (-not (Test-Path -LiteralPath $credentialFile)) {
+    $generator = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+    $randomBytes = New-Object byte[] 32
+    try { $generator.GetBytes($randomBytes) }
+    finally { $generator.Dispose() }
+    [System.IO.File]::WriteAllText($credentialFile, [Convert]::ToBase64String($randomBytes))
+}
+$credential = (Get-Content -LiteralPath $credentialFile -Raw).Trim()
+if ($credential.Length -lt 32) { throw 'Token interne incomplet dans .local-data.' }
+$credential
