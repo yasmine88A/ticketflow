@@ -20,30 +20,31 @@ Le catalogue affiche les informations de l’événement, son tarif de départ e
 
 ## Démarrer sur Windows
 
-Prérequis : JDK 21, Maven 3.9+, Node 20.19+ compatible Angular 21, Docker Desktop avec moteur Linux démarré, ports ci-dessous libres. Les versions npm exactes sont figées dans frontend/package-lock.json.
+Ouvrir **Docker Desktop** et attendre que le moteur Linux soit prêt. Le lanceur démarre lui-même Keycloak, les services Java et Angular. Le poste de démonstration utilise JDK 21.0.10, Maven 3.9.12 et Node 20.19.6. Maven est requis pour la reconstruction. Les dépendances Angular sont figées dans `frontend/package-lock.json`.
 
-Depuis PowerShell :
+Ouvrir PowerShell et exécuter les commandes suivantes depuis la racine du projet. La commande Docker doit répondre `linux`.
 
 ~~~powershell
-Set-Location C:\Users\user\IdeaProjects\ticketflow
-$env:JAVA_HOME = 'C:\Program Files\Java\jdk-21.0.10'
-$env:PATH = "$env:JAVA_HOME\bin;$env:PATH"
-
-# Première installation
-Push-Location frontend
-npm.cmd ci --no-fund --no-audit
-Pop-Location
-
-# Vérifie, construit et démarre la pile ; crée explicitement les événements DÉMO.
-.\scripts\Start-Demo.ps1 -SeedDemo
-
-# Démarrages suivants, après une vérification et un build réussis
+Set-Location -LiteralPath 'C:\Users\user\IdeaProjects\ticketflow'
+docker info --format '{{.OSType}}'
 .\scripts\Start-Demo.ps1 -SkipBuild -SeedDemo
 ~~~
 
-Ouvrir **http://localhost:4200** avec le nom localhost, sans le remplacer par 127.0.0.1. Les URI OIDC sont volontairement limitées à localhost:4200.
+`-SkipBuild` réutilise les JAR présents dans `target`. Sur le poste préparé, ils incluent Payment, Ticket et la correction H2 2.5.250. Si un JAR manque, si les services ont changé ou si la pile tourne avec d’anciens exécutables, arrêter la pile si nécessaire puis reconstruire avec la commande suivante. Le script installe aussi les dépendances Angular si `frontend/node_modules` est absent.
 
-L’option -SeedDemo ajoute trois événements publiés lors de l’initialisation du catalogue. Event Service les identifie ensuite par une clé de démonstration persistante. Ils gardent leurs modifications et leur statut après un redémarrage.
+~~~powershell
+.\scripts\Start-Demo.ps1 -SeedDemo
+~~~
+
+Attendre **TicketFlow est prêt**, puis ouvrir [http://localhost:4200](http://localhost:4200). Utiliser le nom `localhost`, prévu par la configuration Keycloak pour les redirections.
+
+`-SeedDemo` retrouve les trois événements de démonstration par clé unique persistante. Lors de l’adoption d’anciennes données, le code peut retrouver un événement par son nom. Un nouveau démarrage conserve les références, les dates déjà renseignées et les statuts. Pour le parcours de réservation, créer un atelier daté dans le futur, car les événements initiaux peuvent être passés.
+
+Sur une copie du catalogue existant, deux démarrages d’Event Service avec l’initialisation activée ont conservé les trois clés, leurs références et le nombre total d’événements.
+
+## Arrêter et dépanner
+
+Garder Docker Desktop actif pendant l’arrêt.
 
 ~~~powershell
 # Arrêt des seuls processus enregistrés par le lanceur, puis de Keycloak
@@ -53,9 +54,23 @@ L’option -SeedDemo ajoute trois événements publiés lors de l’initialisati
 .\scripts\Stop-Demo.ps1 -KeepKeycloak
 ~~~
 
-Le script d’arrêt conserve les données et vérifie les commandes des processus avant de les arrêter. Si le lancement échoue à mi-parcours, consulter .local-run/*.log puis lancer Stop-Demo avant de recommencer. Ne pas lancer une deuxième pile sur les mêmes ports.
+Après arrêt ou redémarrage du PC, le catalogue, les réservations, le stock, les paiements et les billets restent dans `.local-data`. Les comptes et réglages Keycloak restent dans son volume Docker. L’échéance d’une réservation temporaire continue à s’appliquer pendant l’arrêt. La session navigateur peut expirer, auquel cas il faut se reconnecter.
 
-Pour appliquer la correction du paiement sur une pile déjà démarrée, l’arrêter avec `Stop-Demo.ps1 -KeepKeycloak`, puis relancer `Start-Demo.ps1 -SeedDemo` pour reconstruire les exécutables avec H2 2.5.250. Actualiser l’onglet après le redémarrage. Keycloak conserve sa session tant qu’elle est valide.
+- Si le message signale un **port occupé**, vérifier d’abord si TicketFlow est déjà prêt. Si le port appartient à une pile TicketFlow déjà lancée, utiliser le script d’arrêt avant de relancer. Pour un autre programme, identifier le processus et décider quelle application arrêter. Par exemple, pour Payment :
+
+  ~~~powershell
+  Get-NetTCPConnection -State Listen -LocalPort 8084 |
+      Select-Object LocalAddress, LocalPort, OwningProcess,
+          @{Name='Processus'; Expression={(Get-Process -Id $_.OwningProcess).ProcessName}}
+  ~~~
+
+- Si un **service ne démarre pas**, lire son journal dans `.local-run`. Après un démarrage partiel, utiliser `.\scripts\Stop-Demo.ps1 -KeepKeycloak` avant de réessayer. Pour un problème Keycloak, vérifier Docker Desktop et le port 8180. Pour un JAR absent, relancer sans `-SkipBuild`.
+
+  ~~~powershell
+  Get-Content .local-run/payment-service.log -Tail 50
+  Get-Content .local-run/payment-service.err.log -Tail 50
+  docker compose -f infra/compose.keycloak.yml logs --tail 50 keycloak
+  ~~~
 
 ## Ordre et ports
 
@@ -73,6 +88,29 @@ Pour appliquer la correction du paiement sur une pile déjà démarrée, l’arr
 | 10 | Angular | 4200 | / |
 
 Le lanceur attend chaque service. Eureka peut nécessiter quelques secondes supplémentaires pour annoncer les instances.
+
+Une fois le message de fin affiché, ces commandes vérifient les services, la route du catalogue via la Gateway et l’interface Angular. Attendre HTTP 200 à chaque ligne et `healthy` pour Keycloak dans la sortie Docker.
+
+~~~powershell
+docker compose -f infra/compose.keycloak.yml ps
+$urls = [ordered]@{
+    Keycloak  = '8180/realms/ticketflow/.well-known/openid-configuration'
+    Config    = '8888/actuator/health'
+    Eureka    = '8761/'
+    Customer  = '8081/actuator/health'
+    Event     = '8082/actuator/health'
+    Booking   = '8083/actuator/health'
+    Payment   = '8084/actuator/health'
+    Ticket    = '8085/actuator/health'
+    Gateway   = '8080/actuator/health'
+    Catalogue = '8080/api/v1/events'
+    Angular   = '4200/'
+}
+$urls.GetEnumerator() | ForEach-Object {
+    $response = Invoke-WebRequest -UseBasicParsing -TimeoutSec 12 -ErrorAction Stop -Uri ('http://localhost:' + $_.Value)
+    '{0,-10} HTTP {1}' -f $_.Key, $response.StatusCode
+}
+~~~
 
 ## Comptes exclusivement locaux de démonstration
 
@@ -156,11 +194,9 @@ Voir [les résultats effectivement exécutés](VALIDATION.md).
 
 ## Présentation de trois minutes
 
-1. **0:00–0:55.** Dans Edge, connecter catalogue-admin, puis ouvrir Administration et Nouvel événement. Saisir « Atelier photo démo », « Initiation au portrait », une date future, « Salle Horizon », « Atelier », et une capacité de 30 personnes. Ajouter un tarif Standard à 120 MAD, 30 places, limite de 2, puis enregistrer le brouillon.
-2. **0:55–1:20.** Ouvrir Modifier et changer le lieu en « Grande Salle Horizon ». Enregistrer, puis cliquer sur Publier dans la liste.
-3. **1:20–2:05.** Dans une fenêtre InPrivate, connecter Alice. Chercher « Atelier photo démo », ouvrir la fiche, cliquer sur Réserver et confirmer. Repérer la réservation dans Mes réservations.
-4. **2:05–2:45.** Revenir à la fenêtre de l’administrateur, cliquer sur Dépublier et confirmer. Dans la fenêtre d’Alice, actualiser le catalogue et chercher le nom. Ouvrir ensuite Mes réservations pour retrouver la référence enregistrée.
-5. Dans la fenêtre d’Alice, ouvrir **Paiement · Simulation**, simuler une réussite et lire le billet. Ouvrir ensuite http://localhost:4200/administration pour montrer le refus. Le [scénario Alice/Bob](PAIEMENT-BILLETS.md#recette-dans-edge) détaille la reprise et l’isolation.
+1. Dans Edge, connecter `catalogue-admin`. Ouvrir **Administration → Nouvel événement**. Créer « Atelier photo — présentation », avec une description, une date et une heure futures, le lieu « Salle Horizon », la catégorie « Atelier » et une capacité de 2. Saisir un tarif **Standard** à **60 MAD**, 2 places et une limite de 2 par commande. Enregistrer le brouillon, puis cliquer sur **Publier**.
+2. Dans une fenêtre Edge InPrivate, connecter `alice`. Rechercher l’atelier, ouvrir la fiche et choisir deux places Standard. Cliquer sur **Réserver**, puis **Confirmer la réservation**. Dans **Mes réservations**, montrer les places bloquées, le total de **120 MAD** et l’échéance, fixée à dix minutes par défaut.
+3. Ouvrir **Paiement · Simulation** et cliquer sur **Simuler une réussite**. Quand **Réservation confirmée** apparaît, ouvrir **Voir les billets**. Montrer les deux codes distincts et actualiser pour vérifier qu’ils restent identiques. Le [scénario Alice/Bob](PAIEMENT-BILLETS.md#recette-dans-edge) détaille les vérifications facultatives de refus, d’expiration et d’isolation.
 
 ## Limites de cette étape
 
