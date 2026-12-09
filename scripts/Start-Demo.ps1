@@ -24,7 +24,7 @@ if (-not (Test-Path -LiteralPath 'frontend\node_modules')) {
     finally { Pop-Location }
 }
 if (-not $SkipBuild) {
-    mvn.cmd -B -ntp verify
+    mvn.cmd -B -ntp '-Dmaven.jar.forceCreation=true' verify
     if ($LASTEXITCODE -ne 0) { throw 'La vérification Maven a échoué.' }
     Push-Location frontend
     try { npm.cmd run build; if ($LASTEXITCODE -ne 0) { throw 'Le build Angular a échoué.' } }

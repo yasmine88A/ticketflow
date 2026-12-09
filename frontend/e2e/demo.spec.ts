@@ -27,7 +27,8 @@ async function login(page: Page, username: string, password: string) {
   await expect(page.getByRole('button', { name: /Déconnexion/ })).toBeVisible();
 }
 
-test('catalogue public, recherche, détail, mise en page mobile et erreurs', async ({ page, request }) => {
+test('catalogue public, recherche, détail, mise en page mobile et erreurs', async ({ page, request, browser }) => {
+  const event = await createReservableEvent(request, browser);
   const consoleErrors: string[] = [];
   page.on('pageerror', error => consoleErrors.push(error.message));
   await page.goto('/');
@@ -44,7 +45,10 @@ test('catalogue public, recherche, détail, mise en page mobile et erreurs', asy
   await expect(page.getByText('Aucun événement pour le moment.')).toBeVisible();
   await page.getByRole('button', { name: 'Revenir au catalogue' }).click();
   await expect(page.locator('.event-card').first()).toBeVisible();
-  await page.locator('.event-card').first().click();
+  await page.getByRole('searchbox').fill(event.name);
+  await page.getByRole('button', { name: /Rechercher/ }).click();
+  await expect(page.getByRole('link', { name: new RegExp(event.name) })).toBeVisible();
+  await page.getByRole('link', { name: new RegExp(event.name) }).click();
   await expect(page.getByRole('link', { name: /Se connecter pour réserver/ })).toBeVisible();
   await page.setViewportSize({ width: 390, height: 844 });
   await page.screenshot({ path: 'test-results/detail-mobile.png', fullPage: true });
@@ -55,8 +59,9 @@ test('catalogue public, recherche, détail, mise en page mobile et erreurs', asy
 });
 
 test('connexion PKCE, confirmation, réservation, isolation Alice/Bob et déconnexion', async ({ page, request, browser }) => {
-  await page.goto('/evenements');
-  await page.locator('.event-card').first().click();
+  const event = await createReservableEvent(request, browser);
+  await page.goto('/evenements?q=' + encodeURIComponent(event.name));
+  await page.getByRole('link', { name: new RegExp(event.name) }).click();
   const eventPath = new URL(page.url()).pathname;
   await page.getByRole('link', { name: /Se connecter pour réserver/ }).click();
   await login(page, 'alice', demoPassword('alice'));
@@ -271,18 +276,29 @@ async function demoSession(browser: Browser, username: string, path: string, end
   }
 }
 
-async function publishedEvent(request: APIRequestContext, headers: { Authorization: string }, startsAt: Date) {
+async function publishedEvent(
+  request: APIRequestContext, headers: { Authorization: string }, startsAt: Date, unitPriceMad = 12.50
+) {
   const created = await request.post(gateway + '/api/v1/admin/events', {
     headers, data: {
       name: 'DÉMO paiement ' + Date.now(), description: 'Recette des billets', startsAt: startsAt.toISOString(),
       venue: 'Salle Horizon', category: 'Atelier', capacity: 2,
-      tiers: [{ label: 'Standard', unitPriceMad: 12.50, capacity: 2, maxPerOrder: 2 }]
+      tiers: [{ label: 'Standard', unitPriceMad, capacity: 2, maxPerOrder: 2 }]
     }
   });
   expect(created.status(), await created.text()).toBe(201);
   const event = (await created.json()).event;
   expect((await request.post(gateway + '/api/v1/admin/events/' + event.id + '/publish', { headers })).status()).toBe(200);
   return event;
+}
+
+async function createReservableEvent(request: APIRequestContext, browser: Browser) {
+  const admin = await demoSession(browser, 'catalogue-admin', '/administration', '/api/v1/admin/events');
+  try {
+    return await publishedEvent(request, admin.headers, new Date(Date.now() + 86_400_000));
+  } finally {
+    await admin.context.close();
+  }
 }
 
 async function openCheckout(page: Page, eventId: number, quantity: number) {
@@ -316,13 +332,14 @@ function ticketProcess(action: 'Start' | 'Stop') {
 }
 
 test('simulation refusée et annulée, réussite, reprise des billets et isolation Alice/Bob', async ({ request, browser }) => {
-  test.setTimeout(235000);
+  test.setTimeout(270000);
   const admin = await demoSession(browser, 'catalogue-admin', '/administration', '/api/v1/admin/events');
   const alice = await demoSession(browser, 'alice', '/mes-reservations', '/api/v1/me/bookings');
   try {
-    const event = await publishedEvent(request, admin.headers, new Date(Date.now() + 86_400_000));
+    const event = await publishedEvent(request, admin.headers, new Date(Date.now() + 86_400_000), 60);
     const booking = await openCheckout(alice.page, event.id, 2);
-    expect(booking.totalMad).toBe(25);
+    expect(booking.totalMad).toBe(120);
+    await expect(alice.page.getByText(/Total.*120.*MAD/)).toBeVisible();
     await expect(alice.page.locator('input')).toHaveCount(0);
     const ticketsPath = '/api/v1/me/tickets?bookingId=' + booking.id;
     const attemptsPath = '/api/v1/payments/' + booking.id;
@@ -363,6 +380,9 @@ test('simulation refusée et annulée, réussite, reprise des billets et isolati
     await alice.page.reload();
     await expect(codes).toHaveCount(2);
     expect(await codes.allTextContents()).toEqual(original);
+    const ownPayments = await request.get(gateway + attemptsPath, { headers: alice.headers });
+    const history = await ownPayments.json();
+    expect(history.map((item: { status: string }) => item.status).sort()).toEqual(['CANCELLED', 'FAILED', 'SUCCEEDED']);
     expect((await (await request.get(gateway + '/api/v1/events/' + event.id)).json()).tiers[0].available).toBe(0);
 
     const bob = await demoSession(browser, 'bob', '/mes-reservations', '/api/v1/me/bookings');
@@ -382,6 +402,17 @@ test('simulation refusée et annulée, réussite, reprise des billets et isolati
         expect((await request.get(endpoint + '/api/v1/me/tickets/' + original[0], { headers: bob.headers })).status()).toBe(404);
       }
     } finally { await bob.context.close(); }
+
+    const adminEvent = await publishedEvent(request, admin.headers, new Date(Date.now() + 86_400_000), 60);
+    const adminBooking = await openCheckout(admin.page, adminEvent.id, 1);
+    expect(adminBooking.totalMad).toBe(60);
+    await expect(admin.page.getByText(/Total.*60.*MAD/)).toBeVisible();
+    await admin.page.getByRole('button', { name: 'Simuler une réussite' }).click();
+    await expect(admin.page.getByText('Paiement simulé réussi', { exact: true })).toBeVisible();
+    await admin.page.getByRole('link', { name: 'Voir les billets' }).click();
+    await expect(admin.page.locator('.ticket-code')).toHaveCount(1);
+    expect((await request.get(gateway + '/api/v1/payments/attempts/' + attempt.id, { headers: admin.headers })).status()).toBe(404);
+    expect((await request.get(gateway + '/api/v1/me/tickets/' + original[0], { headers: admin.headers })).status()).toBe(404);
   } finally {
     await alice.context.close();
     await admin.context.close();
@@ -401,6 +432,7 @@ test('expiration réelle de la réservation avant paiement, aucun billet', async
       headers: { ...alice.headers, 'Idempotency-Key': randomUUID() }, data: { scenario: 'SUCCESS' }
     });
     expect(denied.status()).toBe(410);
+    expect((await denied.json()).detail).toBe('La réservation a expiré.');
     const tickets = await request.get(gateway + '/api/v1/me/tickets?bookingId=' + booking.id, { headers: alice.headers });
     expect(await tickets.json()).toEqual([]);
   } finally {

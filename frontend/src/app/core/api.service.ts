@@ -143,6 +143,7 @@ export function errorMessage(error: unknown): string {
     404: 'Cet événement ou cette réservation est introuvable.',
     409: error.error?.detail ?? 'L’état de cet événement ne permet pas cette action.',
     410: 'Cette demande a expiré. Les places ne sont plus retenues pour cette réservation.',
+    500: 'Le service a rencontré une erreur. Réessayez dans quelques instants.',
     502: 'Un service a renvoyé une réponse invalide. Réessayez plus tard.',
     503: 'Le service est temporairement indisponible. Réessayez dans quelques instants.',
     504: 'Le service met trop de temps à répondre. Réessayez dans quelques instants.'

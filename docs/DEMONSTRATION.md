@@ -55,6 +55,8 @@ L’option -SeedDemo ajoute trois événements publiés lors de l’initialisati
 
 Le script d’arrêt conserve les données et vérifie les commandes des processus avant de les arrêter. Si le lancement échoue à mi-parcours, consulter .local-run/*.log puis lancer Stop-Demo avant de recommencer. Ne pas lancer une deuxième pile sur les mêmes ports.
 
+Pour appliquer la correction du paiement sur une pile déjà démarrée, l’arrêter avec `Stop-Demo.ps1 -KeepKeycloak`, puis relancer `Start-Demo.ps1 -SeedDemo` pour reconstruire les exécutables avec H2 2.5.250. Actualiser l’onglet après le redémarrage. Keycloak conserve sa session tant qu’elle est valide.
+
 ## Ordre et ports
 
 | Ordre | Composant | Port | Vérification |
@@ -138,7 +140,7 @@ La consultation TP de toutes les réservations devient volontairement une consul
 ## Vérifications reproductibles
 
 ~~~powershell
-mvn.cmd -B -ntp verify
+mvn.cmd -B -ntp '-Dmaven.jar.forceCreation=true' verify
 Push-Location frontend
 npm.cmd run build
 # Avec la pile démarrée et les événements DÉMO présents

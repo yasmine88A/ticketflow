@@ -1,6 +1,8 @@
 package com.ticketflow.paymentservice;
 
 import com.ticketflow.paymentservice.clients.BookingClient;
+import jakarta.servlet.DispatcherType;
+import jakarta.servlet.RequestDispatcher;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.UUID;
@@ -93,6 +95,20 @@ class PaymentApiTests {
         assertThat(simulator.enabled()).isTrue();
         environment.setActiveProfiles("demo", "production");
         assertThat(simulator.enabled()).isFalse();
+    }
+
+    @Test void errorDispatchPreservesServerFailureAndDirectErrorEndpointStaysProtected() throws Exception {
+        http.perform(get("/error").with(request -> {
+            request.setDispatcherType(DispatcherType.ERROR);
+            return request;
+        }).requestAttr(RequestDispatcher.ERROR_STATUS_CODE, 500)
+                .requestAttr(RequestDispatcher.ERROR_REQUEST_URI, "/api/v1/payments/168/simulate")
+                .accept(MediaType.APPLICATION_JSON))
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.status").value(500))
+                .andExpect(jsonPath("$.path").value("/api/v1/payments/168/simulate"))
+                .andExpect(jsonPath("$.trace").doesNotExist());
+        http.perform(get("/error").with(customer("alice"))).andExpect(status().isForbidden());
     }
 
     private void temporary(long id) {
