@@ -90,7 +90,7 @@ public class InventoryService {
         return sql.sql("""
                 select t.id,t.label,t.unit_price,t.capacity,t.max_per_order,coalesce(sum(h.quantity),0) as held
                 from ticket_tiers t left join inventory_holds h on h.tier_id = t.id and h.event_id = t.event_id
-                    and h.outcome = 'HELD' and h.expires_at > :now
+                    and h.outcome = 'HELD' and (h.confirmed_at is not null or h.expires_at > :now)
                 where t.event_id = :event
                 group by t.id,t.label,t.unit_price,t.capacity,t.max_per_order order by t.id
                 """).param("event", event.getId()).param("now", atUtc(now))
@@ -103,9 +103,46 @@ public class InventoryService {
     public long activeQuantity(long event, Instant now) {
         return sql.sql("""
                 select coalesce(sum(quantity),0) from inventory_holds
-                where event_id = :event and outcome = 'HELD' and expires_at > :now
+                where event_id = :event and outcome = 'HELD' and (confirmed_at is not null or expires_at > :now)
                 """).param("event", event).param("now", atUtc(now)).query(Long.class).single();
     }
+
+    @Transactional
+    public Confirmation confirm(UUID operation, UUID paymentId) {
+        var eventId = sql.sql("select event_id from inventory_holds where operation_id = :operation")
+                .param("operation", operation).query(Long.class).optional();
+        if (eventId.isEmpty()) return new Confirmation("EXPIRED", null, null, null);
+        // Same lock as allocation and catalogue changes. Compare the deadline after taking it.
+        var event = events.findForUpdate(eventId.get()).orElseThrow();
+        var hold = sql.sql("""
+                select outcome, expires_at, confirmed_payment_id, confirmed_at
+                from inventory_holds where operation_id = :operation
+                """).param("operation", operation).query((rs, row) -> new ConfirmableHold(
+                        rs.getString("outcome"), toInstant(rs.getObject("expires_at", OffsetDateTime.class)),
+                        rs.getObject("confirmed_payment_id", UUID.class),
+                        toInstant(rs.getObject("confirmed_at", OffsetDateTime.class)))).single();
+        if (hold.paymentId() != null) {
+            return hold.paymentId().equals(paymentId) ? confirmed(event, hold.confirmedAt())
+                    : new Confirmation("CONFLICT", null, null, null);
+        }
+        var now = clock.instant().truncatedTo(java.time.temporal.ChronoUnit.MICROS);
+        if (!"HELD".equals(hold.outcome()) || !hold.expiresAt().isAfter(now)) {
+            return new Confirmation("EXPIRED", null, null, null);
+        }
+        sql.sql("""
+                update inventory_holds set confirmed_payment_id = :payment, confirmed_at = :now
+                where operation_id = :operation
+                """).param("payment", paymentId).param("now", atUtc(now)).param("operation", operation).update();
+        return confirmed(event, now);
+    }
+
+    private static Confirmation confirmed(Event event, Instant confirmedAt) {
+        return new Confirmation("CONFIRMED", confirmedAt, event.getStartsAt().toInstant(), event.getVenue());
+    }
+
+    public record Confirmation(String status, Instant confirmedAt, Instant eventStartsAt, String venue) {}
+
+    private record ConfirmableHold(String outcome, Instant expiresAt, UUID paymentId, Instant confirmedAt) {}
 
     public void replaceTiers(long event, List<TierInput> tiers) {
         sql.sql("delete from ticket_tiers where event_id = :event").param("event", event).update();

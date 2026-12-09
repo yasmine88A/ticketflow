@@ -862,7 +862,27 @@ strong {
   place-content:center
 }
 .booking-main {
-  flex:1
+  flex:1;
+  min-width:0
+}
+.booking-actions {
+  display:flex;
+  flex-wrap:wrap;
+  gap:8px
+}
+.booking-row .booking-actions {
+  flex-direction:column;
+  align-items:flex-start
+}
+.checkout-actions,
+.checkout-history {
+  margin-block:24px
+}
+.checkout-history li {
+  margin-block:8px
+}
+.ticket-code {
+  overflow-wrap:anywhere
 }
 .booking-main .eyebrow {
   font-size:9px;

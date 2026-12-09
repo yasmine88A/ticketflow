@@ -2,7 +2,7 @@
 
 ## Première version Angular et Keycloak
 
-La branche projet-ticketflow-ui poursuit le TP5 avec un catalogue public, une administration des événements et des [réservations temporaires](docs/RESERVATIONS-TEMPORAIRES.md). Le [guide Windows](docs/DEMONSTRATION.md) décrit le lancement. La [matrice de conformité](docs/CONFORMITE.md) et les [résultats de validation](docs/VALIDATION.md) indiquent l’avancement et les contrôles effectués.
+La branche projet-ticketflow-ui poursuit le TP5 avec un catalogue public, une administration des événements, des [réservations temporaires](docs/RESERVATIONS-TEMPORAIRES.md) et le [parcours de paiement simulé et de billets](docs/PAIEMENT-BILLETS.md). Le [guide Windows](docs/DEMONSTRATION.md) décrit le lancement. La [matrice de conformité](docs/CONFORMITE.md) et les [résultats de validation](docs/VALIDATION.md) indiquent l’avancement et les contrôles effectués.
 
 **A hands-on reference project for learning Spring Cloud and microservices, built around a real-world ticket booking platform.**
 

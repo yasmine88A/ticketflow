@@ -42,6 +42,8 @@ public class ApiSecurity {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/actuator/health").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.GET, "/internal/checkout/bookings/*").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.PUT, "/internal/checkout/bookings/*/payments/*").permitAll()
                 .requestMatchers("/api/bookings", "/api/bookings/**", "/api/v1/bookings", "/api/v1/bookings/**", "/api/v1/me/bookings").hasRole("CUSTOMER")
                 .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(converter))

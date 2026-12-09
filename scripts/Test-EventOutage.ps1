@@ -20,7 +20,16 @@ function Find-DemoProcess([string]$Name) {
 function Restart-DemoProcess([string]$Name, [string]$Java, [string[]]$ExtraArgs) {
     $jar = Join-Path $projectRoot "services\$Name\target\$Name-0.0.1-SNAPSHOT.jar"
     $arguments = @('-Xms64m','-Xmx256m','-jar',('"' + $jar + '"')) + $ExtraArgs
-    $process = Start-Process -FilePath $Java -ArgumentList $arguments -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput "$runDir\$Name.log" -RedirectStandardError "$runDir\$Name.err.log"
+    if ($Name -eq 'booking-service') {
+        $env:TICKETFLOW_PAYMENT_TOKEN = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir -Channel Payment
+        $env:TICKETFLOW_TICKET_TOKEN = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir -Channel Ticket
+    }
+    try {
+        $process = Start-Process -FilePath $Java -ArgumentList $arguments -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput "$runDir\$Name.log" -RedirectStandardError "$runDir\$Name.err.log"
+    } finally {
+        $env:TICKETFLOW_PAYMENT_TOKEN = $null
+        $env:TICKETFLOW_TICKET_TOKEN = $null
+    }
     $process.Id | Set-Content -LiteralPath "$runDir\$Name.pid"
 }
 

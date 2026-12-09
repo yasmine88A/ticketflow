@@ -1,6 +1,6 @@
-# TicketFlow — première version pour la présentation
+# TicketFlow — démonstration locale
 
-Cette branche part du TP5 (e57523b). Elle ajoute Angular, Keycloak et l’administration du catalogue au parcours de réservation.
+Cette branche part du TP5 (e57523b). Elle relie le catalogue, l’administration, les réservations temporaires et le paiement simulé à la consultation de billets dans Angular.
 
 ## Ce qui est livré
 
@@ -10,10 +10,11 @@ Cette branche part du TP5 (e57523b). Elle ajoute Angular, Keycloak et l’admini
 - Routes Gateway explicites. Validation JWT à la Gateway **et dans chaque service métier** : signature RS256, expiration, issuer, audience ticketflow-api, sujet obligatoire. Rôles CUSTOMER/ADMIN vérifiés dans les services.
 - Propriété des réservations par le sub vérifié du jeton. Les identifiants envoyés par le navigateur ne déterminent jamais le propriétaire. Chaque lecture par identifiant filtre le propriétaire ; une réservation d’un autre compte renvoie 404.
 - Les anciennes réservations sans propriétaire restent sans propriétaire et invisibles aux clients.
-- OpenFeign et Resilience4j conservés. Aucun enregistrement si l’événement est absent, indisponible, ou renvoie une réponse invalide.
+- OpenFeign et Resilience4j gèrent les échanges interservices. Une demande au résultat incertain est conservée pour rapprochement.
 - Configuration de démonstration centralisée via Config Server, H2 sur disque par domaine, Keycloak persistant dans un volume Docker.
 - Administration avec le rôle ADMIN pour créer, modifier, publier et dépublier les événements. Les routes publiques et la validation OpenFeign de Booking lisent uniquement les événements publiés.
 - Les [réservations temporaires](RESERVATIONS-TEMPORAIRES.md) affichent les catégories, les places disponibles, le total serveur et l’échéance de maintien. Voir aussi la [matrice de conformité](CONFORMITE.md).
+- Les profils de démonstration activent le [paiement simulé et les billets](PAIEMENT-BILLETS.md). Chaque service a sa propre base et la confirmation convertit le blocage en places vendues.
 
 Le catalogue affiche les informations de l’événement, son tarif de départ et la disponibilité. Les événements historiques gardent leur visibilité et leur identifiant. Une fiche historique sans tarifs configurés reste visible avec réservation indisponible.
 
@@ -63,9 +64,11 @@ Le script d’arrêt conserve les données et vérifie les commandes des process
 | 3 | Eureka | 8761 | / |
 | 4 | Customer Service | 8081 | /actuator/health |
 | 5 | Event Service | 8082 | /actuator/health |
-| 6 | Booking Service | 8083 | /actuator/health |
-| 7 | Gateway | 8080 | /api/v1/events |
-| 8 | Angular | 4200 | / |
+| 6 | Ticket Service | 8085 | /actuator/health |
+| 7 | Booking Service | 8083 | /actuator/health |
+| 8 | Payment Service, profil demo | 8084 | /actuator/health |
+| 9 | Gateway | 8080 | /api/v1/events |
+| 10 | Angular | 4200 | / |
 
 Le lanceur attend chaque service. Eureka peut nécessiter quelques secondes supplémentaires pour annoncer les instances.
 
@@ -100,7 +103,7 @@ Le Config Server par défaut utilise toujours la variable CONFIG_GIT_URI et le l
 
 Le profil explicite native,demo charge infra/config-local/ via le même Config Server et préserve les délais et paramètres Resilience4j du TP5. Le lanceur fournit un chemin absolu dans TICKETFLOW_CONFIG_DIR et TICKETFLOW_DATA_DIR. La configuration TP par défaut n’est pas remplacée silencieusement.
 
-Pour intégrer ensuite ces changements au dépôt central Git, appliquer les contenus exacts de infra/config-local/application.yml, event-service.yml, booking-service.yml et customer-service.yml aux fichiers correspondants de ce dépôt, en conservant les autres réglages nécessaires aux TP. Pour la Gateway, ajouter le bloc CORS de infra/config-local/api-gateway.yml et garder discovery.locator.enabled à false. Les routes métier explicites sont dans BusinessRoutes et n’exigent pas de publication Git. Cette intégration n’a pas été faite ni publiée ici.
+Pour intégrer ensuite ces changements au dépôt central Git, reprendre la configuration des services depuis infra/config-local, en conservant les réglages nécessaires aux TP et en adaptant les sources des secrets et des bases. Pour la Gateway, reprendre le bloc CORS et garder discovery.locator.enabled à false. Les routes métier explicites sont dans BusinessRoutes. Le dépôt externe n’est pas requis pour la démonstration locale.
 
 | API v1 utilisée par Angular | Compatibilité TP | Autorisation |
 |---|---|---|
@@ -115,6 +118,9 @@ Pour intégrer ensuite ces changements au dépôt central Git, appliquer les con
 | POST /api/v1/bookings | POST /api/bookings | CUSTOMER |
 | GET /api/v1/me/bookings | GET /api/bookings, GET /api/v1/bookings | CUSTOMER, réservations propres |
 | GET /api/v1/bookings/{id} | GET /api/bookings/{id} | CUSTOMER, propriétaire |
+| POST /api/v1/payments/{bookingId}/simulate | Profils de démonstration ou de test | CUSTOMER, propriétaire |
+| GET /api/v1/payments/{bookingId}, /api/v1/payments/attempts/{id} | Historique et détail du paiement | CUSTOMER, propriétaire |
+| GET /api/v1/me/tickets, /api/v1/me/tickets/{code} | Liste et état des billets | CUSTOMER, propriétaire |
 | /api/customers/** | Routes CRUD inchangées | ADMIN |
 
 La création reçoit eventId, tierId et quantity, avec un en-tête Idempotency-Key au format UUID. La réponse expose le statut, le total et l’échéance. Les routes historiques respectent le même contrat de création.
@@ -123,7 +129,7 @@ Le contrat versionné de cette étape est disponible dans [openapi.json](openapi
 
 Une migration locale renseigne le statut publié sur les événements présents avant l’ajout de la colonne de statut. Toute création administrative reçoit le statut brouillon. Pour modifier un événement publié, dépubliez-le, enregistrez les corrections, puis republiez-le. Les actions administratives sont journalisées avec le sujet Keycloak, l’action et l’identifiant de l’événement.
 
-Après dépublication, une fiche publique ou une nouvelle tentative de réservation renvoie HTTP 404. Les blocages déjà accordés gardent leur échéance, y compris lorsque Booking récupère leur résultat après une panne. La modification du brouillon attend la fin de ses blocages actifs.
+Après dépublication, une fiche publique ou une nouvelle tentative de réservation renvoie HTTP 404. Les blocages déjà accordés gardent leur échéance, y compris lorsque Booking récupère leur résultat après une panne. La modification du brouillon reste bloquée tant que l’événement possède des places temporairement retenues ou vendues.
 
 La liste des événements renvoie un tableau, avec page à partir de zéro, taille entre 1 et 100, tri fixe par ID et recherche limitée à 100 caractères. Les erreurs utilisent 400, 401, 403, 404 et 503, plus 502 pour une réponse Event Service incohérente. Angular traduit ces statuts en messages français.
 
@@ -152,14 +158,14 @@ Voir [les résultats effectivement exécutés](VALIDATION.md).
 2. **0:55–1:20.** Ouvrir Modifier et changer le lieu en « Grande Salle Horizon ». Enregistrer, puis cliquer sur Publier dans la liste.
 3. **1:20–2:05.** Dans une fenêtre InPrivate, connecter Alice. Chercher « Atelier photo démo », ouvrir la fiche, cliquer sur Réserver et confirmer. Repérer la réservation dans Mes réservations.
 4. **2:05–2:45.** Revenir à la fenêtre de l’administrateur, cliquer sur Dépublier et confirmer. Dans la fenêtre d’Alice, actualiser le catalogue et chercher le nom. Ouvrir ensuite Mes réservations pour retrouver la référence enregistrée.
-5. **2:45–3:00.** Dans la fenêtre d’Alice, saisir http://localhost:4200/administration pour montrer le refus. Expliquer que les places sont bloquées jusqu’à l’échéance et que le paiement viendra à l’étape suivante.
+5. Dans la fenêtre d’Alice, ouvrir **Paiement · Simulation**, simuler une réussite et lire le billet. Ouvrir ensuite http://localhost:4200/administration pour montrer le refus. Le [scénario Alice/Bob](PAIEMENT-BILLETS.md#recette-dans-edge) détaille la reprise et l’isolation.
 
 ## Limites de cette étape
 
-- Event et Booking utilisent H2 sur disque avec migrations versionnées. La qualification PostgreSQL et les migrations Customer restent à valider.
-- Les places et le total sont contrôlés par les serveurs. Le paiement, la confirmation de vente, les billets et l’annulation restent à réaliser.
+- Event, Booking, Payment et Ticket utilisent des bases H2 séparées sur disque avec migrations versionnées. Le déploiement PostgreSQL complet et les migrations Customer restent à qualifier.
+- Le paiement est simulé. L’annulation de la réservation, le remboursement et les rappels d’un prestataire réel restent à réaliser.
 - Après déconnexion, un ancien JWT copié peut rester valide jusqu’à son expiration courte de 5 minutes. Le navigateur supprime ses jetons et termine la session Keycloak ; la révocation immédiate côté API demanderait un mécanisme supplémentaire.
 - Pas de limitation de débit ni d’audit complet de production. Les diagnostics Gateway ne sont pas exposés publiquement.
-- Compose livré pour Keycloak ; Java et Angular tournent sur Windows. Aucun TP Kafka ou paiement n’a été réalisé.
+- Compose est livré pour Keycloak. Java et Angular tournent sur Windows. L’intégration métier Kafka est une étape distincte.
 
 Références : [Keycloak JS](https://www.keycloak.org/securing-apps/javascript-adapter), [import/export du realm](https://www.keycloak.org/server/importExport), [compatibilité Angular](https://angular.dev/reference/versions), [JWT Spring Security](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html).

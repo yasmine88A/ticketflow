@@ -20,10 +20,21 @@ import { ApiService, Booking, bookingRejection, bookingStatus, errorMessage } fr
           <h2>{{ booking.eventName || 'Événement #' + booking.eventId }}</h2>
           <span class="booking-status">{{ labels[booking.status] }}</span>
           @if (booking.tierLabel) { <p>{{ booking.quantity }} place(s) · {{ booking.tierLabel }} · {{ booking.totalMad | currency:'MAD':'code' }}</p> }
-          @if (booking.expiresAt) { <p>Échéance {{ booking.expiresAt | date:'medium' }}</p> }
+          @if (booking.expiresAt && booking.status !== 'CONFIRMED') { <p>Échéance {{ booking.expiresAt | date:'medium' }}</p> }
+          @if (booking.confirmedAt) { <p>Confirmée le {{ booking.confirmedAt | date:'medium' }}</p> }
           @if (booking.rejectionCode) { <p>{{ reasons[booking.rejectionCode] }}</p> }
         </div>
-        <a class="button button-outline button-small" [routerLink]="['/evenements', booking.eventId]">Voir l’événement ↗</a>
+        <div class="booking-actions">
+          @if (booking.status === 'TEMPORARY') {
+            <a class="button button-small" [routerLink]="['/paiement', booking.id]">Paiement · Simulation</a>
+          } @else if (booking.status === 'CONFIRMING' || booking.status === 'CONFIRMED' || booking.status === 'EXPIRED') {
+            <a class="button button-outline button-small" [routerLink]="['/paiement', booking.id]">Voir le paiement</a>
+          }
+          @if (booking.status === 'CONFIRMED' && booking.ticketsIssued) {
+            <a class="button button-small" routerLink="/mes-billets" [queryParams]="{ reservation: booking.id }">Voir les billets</a>
+          }
+          <a class="button button-outline button-small" [routerLink]="['/evenements', booking.eventId]">Voir l’événement ↗</a>
+        </div>
       </article>
     }</div> }
   </section>`
@@ -37,7 +48,8 @@ export class BookingsComponent {
   constructor() {
     this.load();
     interval(5000).pipe(takeUntilDestroyed()).subscribe(() => {
-      if (this.bookings().some(item => item.status === 'PENDING' || item.status === 'TEMPORARY')) this.load(false);
+      if (this.bookings().some(item => item.status === 'PENDING' || item.status === 'TEMPORARY'
+          || item.status === 'CONFIRMING' || (item.status === 'CONFIRMED' && !item.ticketsIssued))) this.load(false);
     });
   }
   load(showSpinner = true): void {

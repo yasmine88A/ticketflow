@@ -1,6 +1,6 @@
 # Matrice de conformité TicketFlow
 
-Audit de la branche projet-ticketflow-ui. Le cahier des charges fixe la cible. Les statuts ci-dessous reposent sur les contrôles serveur, les tests et les contrats identifiés, avec les limites décrites dans la dernière colonne. Les résultats de la phase stock sont consignés dans VALIDATION.md. Les noms de fichiers Java sont relatifs aux modules indiqués.
+Audit de la branche projet-ticketflow-ui. Le cahier des charges fixe la cible. Les statuts reposent sur les contrôles serveur, les tests et les contrats identifiés. Les résultats exécutés figurent dans [VALIDATION.md](VALIDATION.md). Les noms de fichiers Java sont relatifs aux modules indiqués.
 
 | Exigence | Statut | Code et preuves | Reste à livrer ou à valider |
 |---|---|---|---|
@@ -10,13 +10,13 @@ Audit de la branche projet-ticketflow-ui. Le cahier des charges fixe la cible. L
 | FR-004 Gestion catalogue | Partielle | AdminEventController, ApiSecurity, UI admin et EventApiTests. | Affectations organisateur, archivage, règles de modification avec ventes confirmées, traçabilité complète. |
 | FR-005 Comptes et profil | Partielle | Realm Keycloak, AuthService, CustomerController. CRUD administrateur testé. | Inscription, lien profil/sujet, lecture et modification personnelles, fermeture et conservation. |
 | FR-006 Autorisations | Partielle | JWT vérifiés par Gateway et services. BookingSecurityTests couvre les rôles et propriétaires. | Organisateur limité aux événements affectés, support par permission, administration plateforme séparée. |
-| FR-007 Réserver | Partielle | BookingService et InventoryService appliquent quantité, limite, date, disponibilité, prix figé et rejeu par sujet. BookingSecurityTests et InventoryConcurrencyTests passent. | Relier la retenue à une tentative de paiement et à la transition définitive. |
-| FR-008 Inventaire | Partielle | InventoryService alloue sous verrou en base. InventoryConcurrencyTests vérifie les dernières places, le refus au-delà du départ, le rejeu et l’expiration sans double restitution. | Transfert des places temporaires vers les places vendues à la confirmation et recette du déploiement cible. |
-| FR-009 Paiement | Manquante | Aucun module paiement dans pom.xml. | Simulateur, adaptateur, rappels authentifiés et rapprochement idempotent. |
-| FR-010 Confirmation | Manquante | La réservation actuelle ne confirme pas de paiement. | Transition unique après paiement recevable, arbitrage avec expiration, identifiant stable. |
-| FR-011 Billets | Manquante | Aucun module billet. | Émission idempotente, référence opaque, contrôle de statut, accès propriétaire. |
+| FR-007 Réserver | Réalisée | BookingService et InventoryService appliquent quantité, limite, date, disponibilité, prix figé et rejeu par sujet. BookingSecurityTests et InventoryConcurrencyTests. | Inclure le flux dans la recette de déploiement finale. |
+| FR-008 Inventaire | Réalisée | InventoryService alloue et confirme sous le même verrou. InventoryConcurrencyTests vérifie les dernières places, le rejeu, l’expiration et le maintien des places vendues après échéance. | Recette du déploiement cible avec les nouvelles migrations. |
+| FR-009 Paiement | Partielle | PaymentSimulator, PaymentService, migration propre et PaymentApiTests. Échec et annulation d’une tentative sans confirmation. Appel Payment–Booking authentifié et idempotent, rapproché par identifiant. | Adaptateur de prestataire et validation de ses callbacks si un prestataire est retenu. |
+| FR-010 Confirmation | Réalisée | CheckoutService s’appuie sur la décision durable d’InventoryService. CheckoutServiceTests et InventoryConcurrencyTests vérifient référence stable, ambiguïté, concurrence et expiration. | Recette du déploiement cible. |
+| FR-011 Billets | Réalisée pour l’espace client | TicketService émet un code UUID v4 par place confirmée et expose le statut au propriétaire. TicketApiTests vérifie l’unicité et l’isolation. | Cadre de contrôle opérationnel si un acteur distinct doit vérifier un billet. |
 | FR-012 Annulation/remboursement | Manquante | Aucun endpoint ni politique. | Transitions, conditions, libération ou remboursement et preuves de reprise. |
-| FR-013 Espace client | Partielle | BookingRepository filtre le sujet, MyBookingsController et bookings.component.ts affichent les réservations. Tests d’accès direct et Alice/Bob. | États de paiement, billets et consignes, suivi des transitions. |
+| FR-013 Espace client | Partielle | Mes réservations, Paiement et Mes billets affichent états, dates et lieu. Les API filtrent le sujet, y compris sur accès direct. Suites Booking, Payment, Ticket et Edge Alice/Bob. | Consignes spécifiques à l’événement et recette d’accessibilité étendue. |
 | FR-014 Notifications | Manquante | Aucun consommateur Kafka ni adaptateur de notification. | Préférences, retries bornés, doublons et échec de canal isolé. |
 | FR-015 Assistant public | Manquante | Catalogue REST disponible, aucun orchestrateur ni outil MCP. | Recherche publique outillée, contrôle des réponses et indisponibilité. |
 | FR-016 Assistant personnel | Manquante | La lecture personnelle REST est protégée. Aucun appel depuis Telegram. | Liaison vérifiée, scopes et filtrage du propriétaire à chaque lecture. |
@@ -35,11 +35,11 @@ Audit de la branche projet-ticketflow-ui. Le cahier des charges fixe la cible. L
 |---|---|---|
 | Visiteur et découverte | Partielle. EventController et catalogue Angular publics, recherche texte, fiche publiée et tests directs. | Filtres, métadonnées et disponibilité complète. |
 | Client et compte | Partielle. Authentification PKCE et lecture par sub vérifiées dans le navigateur et par les tests JWT. | Profil individuel, inscription et fermeture. |
-| Client et réservation | Partielle. Flux Angular et Booking réels, paiements et billets absents. | Réservation temporaire puis paiement, billet et transitions fiables. |
+| Client et réservation | Partielle. Flux Angular et Booking, paiement simulé et billets avec référence stable. | Annulation d’une réservation, remboursement et consignes spécifiques. |
 | Organisateur/gestionnaire | Manquante. Le rôle ADMIN actuel agit sur tout le catalogue. | Affectation contrôlée côté API sur chaque écriture et synthèse agrégée de son périmètre. |
 | Support | Manquante. Actuator n’est pas un rôle métier. | Permissions minimales, diagnostic ciblé, accès personnel exceptionnel justifié et audité. |
 | Administrateur plateforme | Partielle. Compte catalogue-admin et CRUD Customer protégé. | Gestion des rôles et référentiels, séparation du compte issu du realm master. |
-| Paiement, billet, notification et suivi | Manquante. Aucun module dédié. | Rejouer réussite, échec, expiration et reprise sans double effet. |
+| Paiement, billet, notification et suivi | Partielle. Payment et Ticket isolés, reprises persistantes, puis consultation par propriétaire. | Événements de domaine Kafka et notifications. |
 | Utilisateur Telegram | Manquante. Aucun webhook ni lien de compte. | Parcours public et lien vérifié pour les demandes personnelles. |
 | Fournisseurs | Manquante. Aucun adaptateur LLM, Telegram, paiement ou e-mail. | Adaptateurs qualifiés et configuration locale sans dépendance commerciale imposée. |
 
@@ -48,9 +48,9 @@ Audit de la branche projet-ticketflow-ui. Le cahier des charges fixe la cible. L
 | Domaine | Statut et preuves | Critère de clôture |
 |---|---|---|
 | Angular, Gateway, Eureka, Config | Partielle. Modules, BusinessRoutes, Config Server natif/local et JPAs des domaines. | Déploiement cohérent, séparation des accès internes, limites de débit et corrélation. |
-| OpenFeign et résilience | Partielle. EventClient et BookingResilienceTests, timeouts et circuit dans infra/config-local/booking-service.yml. | Couvrir chaque futur échange et la reprise après résultat incertain. |
-| Données par domaine | Partielle. Bases H2 séparées, Docker Compose Keycloak, pas de jointure interservice repérée. | Migrations, recette PostgreSQL, sauvegarde/restauration et conservation de tous les domaines. |
-| Contrats API | Partielle. DTO, OpenAPI JSON, erreurs HTTP et pagination du catalogue. | Contrats des modules à venir, cohérence des filtres et validation des schémas. |
+| OpenFeign et résilience | Partielle. Échanges Booking–Event/Ticket et Payment–Booking avec délais bornés, circuit et reprise persistante. | Qualification d’exploitation et couverture des échanges futurs. |
+| Données par domaine | Partielle. Bases H2 séparées et migrations Flyway pour Event, Booking, Payment et Ticket. Docker Compose Keycloak. | Recette PostgreSQL de l’ensemble, migrations Customer et restauration des sauvegardes. |
+| Contrats API | Partielle. DTO, OpenAPI JSON, erreurs HTTP, pagination du catalogue et lectures privées de paiement et billets. | Contrats des modules à venir, cohérence des filtres et validation des schémas. |
 | Identité et secrets | Partielle. Realm local, client public PKCE, JWT issuer/audience/sub et autorisations serveur. | Rôles métier détaillés, identités service, HTTPS, configuration des secrets hors environnement local. |
 | Kafka | Manquante. Aucun module producteur/consommateur ni broker Compose TicketFlow. | Topics versionnés, événements avec ID/corrélation, outbox, consommateurs idempotents, file d’échec et démo. |
 | MCP et LLM | Manquante. Aucun serveur d’outils ni adaptateur. | Streamable HTTP privé, identité de service, allowlist et contrats bornés, contexte minimisé. |

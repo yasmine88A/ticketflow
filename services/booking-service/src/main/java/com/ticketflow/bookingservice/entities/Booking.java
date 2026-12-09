@@ -1,6 +1,8 @@
 package com.ticketflow.bookingservice.entities;
 
 import com.ticketflow.bookingservice.dto.CreateBookingRequest;
+import com.ticketflow.bookingservice.dto.CheckoutResult;
+import com.ticketflow.bookingservice.dto.CheckoutState;
 import com.ticketflow.bookingservice.dto.HoldDecision;
 import com.ticketflow.bookingservice.dto.HoldDecision.Outcome;
 import com.ticketflow.bookingservice.dto.HoldRequest;
@@ -53,6 +55,18 @@ public class Booking {
     @Column(length = 24)
     private Outcome outcome;
 
+    private UUID paymentAttemptId;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 16)
+    private CheckoutState checkoutState;
+
+    private Instant checkoutRetryAt;
+    private Instant confirmedAt;
+    private Instant confirmedEventStart;
+    private String confirmedVenue;
+    private boolean ticketsIssued;
+
     protected Booking() {
     }
 
@@ -98,6 +112,32 @@ public class Booking {
     }
 
     public void retryAt(Instant time) { nextAttemptAt = time; }
+    public void beginCheckout(UUID paymentId, Instant retryAt) {
+        paymentAttemptId = paymentId;
+        checkoutState = CheckoutState.PENDING;
+        checkoutRetryAt = retryAt;
+    }
+
+    public void completeCheckout(CheckoutResult result, Instant now) {
+        checkoutState = result.status();
+        confirmedAt = result.confirmedAt();
+        confirmedEventStart = result.eventStartsAt();
+        confirmedVenue = result.venue();
+        checkoutRetryAt = checkoutState == CheckoutState.CONFIRMED ? now : null;
+    }
+
+    public void markTicketsIssued() {
+        ticketsIssued = true;
+        checkoutRetryAt = null;
+    }
+
+    public void retryCheckoutAt(Instant time) { checkoutRetryAt = time; }
+    public UUID getPaymentAttemptId() { return paymentAttemptId; }
+    public CheckoutState getCheckoutState() { return checkoutState; }
+    public Instant getConfirmedAt() { return confirmedAt; }
+    public Instant getConfirmedEventStart() { return confirmedEventStart; }
+    public String getConfirmedVenue() { return confirmedVenue; }
+    public boolean isTicketsIssued() { return ticketsIssued; }
     public UUID getOperationId() { return operationId; }
     public Long getTierId() { return tierId; }
     public String getTierLabel() { return tierLabel; }

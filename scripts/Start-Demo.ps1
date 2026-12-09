@@ -30,7 +30,7 @@ if (-not $SkipBuild) {
     try { npm.cmd run build; if ($LASTEXITCODE -ne 0) { throw 'Le build Angular a échoué.' } }
     finally { Pop-Location }
 }
-foreach ($port in @(4200,8080,8081,8082,8083,8761,8888)) {
+foreach ($port in @(4200,8080,8081,8082,8083,8084,8085,8761,8888)) {
     if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) {
         throw "Le port $port est occupé. Arrêtez le service concerné avant de lancer cette pile."
     }
@@ -40,7 +40,9 @@ $dataDir = Join-Path $projectRoot '.local-data'
 New-Item -ItemType Directory -Path $runDir,$dataDir -Force | Out-Null
 $env:TICKETFLOW_DATA_DIR = $dataDir.Replace('\','/')
 $env:TICKETFLOW_CONFIG_DIR = 'file:' + (Join-Path $projectRoot 'infra\config-local').Replace('\','/')
-$env:TICKETFLOW_INVENTORY_TOKEN = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir
+$inventoryToken = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir
+$paymentToken = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir -Channel Payment
+$ticketToken = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir -Channel Ticket
 docker compose -f infra/compose.keycloak.yml up -d --wait
 if ($LASTEXITCODE -ne 0) { throw 'Keycloak ne démarre pas. Vérifiez Docker Desktop.' }
 
@@ -55,11 +57,21 @@ function Wait-Http([string]$Url, [int]$Seconds = 180) {
     } while ((Get-Date) -lt $deadline)
     throw "Service indisponible : $Url. Consultez .local-run/*.log."
 }
-function Start-ServiceJar([string]$Name, [string]$Jar, [string[]]$ExtraArgs = @()) {
+function Start-ServiceJar([string]$Name, [string]$Jar, [string[]]$ExtraArgs = @(), [hashtable]$Credentials = @{}) {
     $jarPath = Join-Path $projectRoot $Jar
     if (-not (Test-Path -LiteralPath $jarPath)) { throw "Jar absent : $jarPath. Relancez sans -SkipBuild." }
     $arguments = @('-Xms64m','-Xmx256m','-jar',('"' + $jarPath + '"')) + $ExtraArgs
-    $process = Start-Process -FilePath $java -ArgumentList $arguments -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput "$runDir\$Name.log" -RedirectStandardError "$runDir\$Name.err.log"
+    $previous = @{}
+    $tokenNames = @('TICKETFLOW_INVENTORY_TOKEN','TICKETFLOW_PAYMENT_TOKEN','TICKETFLOW_TICKET_TOKEN')
+    try {
+        foreach ($key in $tokenNames) {
+            $previous[$key] = [Environment]::GetEnvironmentVariable($key)
+            [Environment]::SetEnvironmentVariable($key, $Credentials[$key])
+        }
+        $process = Start-Process -FilePath $java -ArgumentList $arguments -WorkingDirectory $projectRoot -WindowStyle Hidden -PassThru -RedirectStandardOutput "$runDir\$Name.log" -RedirectStandardError "$runDir\$Name.err.log"
+    } finally {
+        foreach ($key in $tokenNames) { [Environment]::SetEnvironmentVariable($key, $previous[$key]) }
+    }
     $process.Id | Set-Content -LiteralPath "$runDir\$Name.pid"
     Write-Host "$Name démarré (PID $($process.Id))."
 }
@@ -72,10 +84,18 @@ Start-ServiceJar 'customer-service' 'services\customer-service\target\customer-s
 Wait-Http 'http://localhost:8081/actuator/health'
 $eventArgs = @()
 if ($SeedDemo) { $eventArgs += '--ticketflow.demo.seed=true' }
-Start-ServiceJar 'event-service' 'services\event-service\target\event-service-0.0.1-SNAPSHOT.jar' $eventArgs
+Start-ServiceJar 'event-service' 'services\event-service\target\event-service-0.0.1-SNAPSHOT.jar' $eventArgs @{TICKETFLOW_INVENTORY_TOKEN=$inventoryToken}
 Wait-Http 'http://localhost:8082/actuator/health'
-Start-ServiceJar 'booking-service' 'services\booking-service\target\booking-service-0.0.1-SNAPSHOT.jar' @("--ticketflow.booking.hold-duration=$HoldDuration")
+Start-ServiceJar 'ticket-service' 'services\ticket-service\target\ticket-service-0.0.1-SNAPSHOT.jar' @() @{TICKETFLOW_TICKET_TOKEN=$ticketToken}
+Wait-Http 'http://localhost:8085/actuator/health'
+Start-ServiceJar 'booking-service' 'services\booking-service\target\booking-service-0.0.1-SNAPSHOT.jar' @("--ticketflow.booking.hold-duration=$HoldDuration") @{
+    TICKETFLOW_INVENTORY_TOKEN=$inventoryToken
+    TICKETFLOW_PAYMENT_TOKEN=$paymentToken
+    TICKETFLOW_TICKET_TOKEN=$ticketToken
+}
 Wait-Http 'http://localhost:8083/actuator/health'
+Start-ServiceJar 'payment-service' 'services\payment-service\target\payment-service-0.0.1-SNAPSHOT.jar' @('--spring.profiles.active=demo') @{TICKETFLOW_PAYMENT_TOKEN=$paymentToken}
+Wait-Http 'http://localhost:8084/actuator/health'
 Start-ServiceJar 'gateway' 'services\gateway\target\api-gateway-0.0.1-SNAPSHOT.jar'
 Wait-Http 'http://localhost:8080/actuator/health'
 Wait-Http 'http://localhost:8080/api/v1/events'

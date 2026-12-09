@@ -19,6 +19,8 @@ public class BusinessRoutes {
                 .route("bookings-v1-and-tp", r -> r.path("/api/bookings", "/api/bookings/**",
                                 "/api/v1/bookings", "/api/v1/bookings/**", "/api/v1/me/bookings")
                         .uri("lb://booking-service"))
+                .route("payments-v1", r -> r.path("/api/v1/payments/**").uri("lb://payment-service"))
+                .route("tickets-v1", r -> r.path("/api/v1/me/tickets", "/api/v1/me/tickets/**").uri("lb://ticket-service"))
                 .route("customers-tp", r -> r.path("/api/customers", "/api/customers/**")
                         .uri("lb://customer-service"))
                 .build();

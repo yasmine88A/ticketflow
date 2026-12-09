@@ -1,0 +1,23 @@
+server:
+  port: 8084
+
+spring:
+  datasource:
+    url: jdbc:h2:file:${TICKETFLOW_DATA_DIR:./.local-data}/payments;DB_CLOSE_ON_EXIT=FALSE
+    username: sa
+    password: ""
+  cloud:
+    openfeign:
+      circuitbreaker:
+        enabled: true
+      client:
+        config:
+          booking-service:
+            connectTimeout: 1500
+            readTimeout: 4000
+
+resilience4j:
+  timelimiter:
+    configs:
+      default:
+        timeoutDuration: 5s

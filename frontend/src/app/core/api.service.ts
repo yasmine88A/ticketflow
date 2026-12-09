@@ -44,13 +44,36 @@ export interface Booking {
   id: number;
   eventId: number;
   eventName: string | null;
-  status: 'HISTORICAL' | 'PENDING' | 'TEMPORARY' | 'EXPIRED' | 'REJECTED';
+  status: 'HISTORICAL' | 'PENDING' | 'TEMPORARY' | 'CONFIRMING' | 'CONFIRMED' | 'EXPIRED' | 'REJECTED';
   tierLabel: string | null;
   quantity: number | null;
   unitPriceMad: number | null;
   totalMad: number | null;
   expiresAt: string | null;
   rejectionCode: string | null;
+  confirmedAt: string | null;
+  ticketsIssued: boolean;
+}
+export type SimulationScenario = 'SUCCESS' | 'FAILURE' | 'CANCELLED';
+export interface PaymentAttempt {
+  id: string;
+  bookingId: number;
+  status: 'PROCESSING' | 'SUCCEEDED' | 'FAILED' | 'CANCELLED' | 'EXPIRED' | 'REJECTED';
+  amountMad: number;
+  createdAt: string;
+}
+export interface Ticket {
+  code: string;
+  bookingId: number;
+  ordinal: number;
+  status: 'ACTIVE';
+  issuedAt: string;
+  eventId: number;
+  eventName: string;
+  tierLabel: string;
+  confirmedAt: string;
+  eventStartsAt: string | null;
+  venue: string | null;
 }
 export interface ReservationInput {
   eventId: number;
@@ -62,6 +85,8 @@ export const bookingStatus: Record<Booking['status'], string> = {
   HISTORICAL: 'Réservation historique',
   PENDING: 'Vérification en cours',
   TEMPORARY: 'Places bloquées temporairement',
+  CONFIRMING: 'Confirmation en cours',
+  CONFIRMED: 'Réservation confirmée',
   EXPIRED: 'Réservation expirée',
   REJECTED: 'Demande refusée'
 };
@@ -71,7 +96,8 @@ export const bookingRejection: Record<string, string> = {
   NOT_FOUND: 'Cet événement est introuvable ou dépublié.',
   UNKNOWN_TIER: 'Cette catégorie n’est plus proposée.',
   ORDER_LIMIT: 'La limite de places par commande est dépassée.',
-  EXPIRED: 'Cette demande a expiré.'
+  EXPIRED: 'Cette demande a expiré.',
+  CHECKOUT_CONFLICT: 'La réservation n’a pas pu être confirmée.'
 };
 
 @Injectable({ providedIn: 'root' })
@@ -84,6 +110,16 @@ export class ApiService {
     return this.http.post<Booking>('/api/v1/bookings', input, { headers: { 'Idempotency-Key': key } });
   }
   mine() { return this.http.get<Booking[]>('/api/v1/me/bookings'); }
+  booking(id: number) { return this.http.get<Booking>('/api/v1/bookings/' + id); }
+  simulation() { return this.http.get<{ enabled: boolean }>('/api/v1/payments/simulation'); }
+  payments(bookingId: number) { return this.http.get<PaymentAttempt[]>('/api/v1/payments/' + bookingId); }
+  simulate(bookingId: number, scenario: SimulationScenario, key: string) {
+    return this.http.post<PaymentAttempt>('/api/v1/payments/' + bookingId + '/simulate', { scenario },
+      { headers: { 'Idempotency-Key': key } });
+  }
+  tickets(bookingId: number | null) {
+    return this.http.get<Ticket[]>('/api/v1/me/tickets', { params: bookingId === null ? {} : { bookingId } });
+  }
   adminEvents(page: number) {
     return this.http.get<AdminEventPage>(this.adminPath, { params: { page } });
   }

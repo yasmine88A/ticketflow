@@ -78,7 +78,7 @@ public class EventService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Dépubliez cet événement avant de le modifier.");
         }
         if (inventory.activeQuantity(id, clock.instant()) > 0) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Attendez l’expiration des réservations temporaires avant de modifier cet événement.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Des places sont retenues ou vendues pour cet événement.");
         }
         applyDetails(event, details);
         inventory.replaceTiers(id, details.tiers());

@@ -41,6 +41,7 @@ class InventoryConcurrencyTests {
         var request = new HoldRequest(event, tier, 1, until);
         UUID aliceId = UUID.randomUUID();
         UUID bobId = UUID.randomUUID();
+        UUID winner;
         var gate = new CountDownLatch(1);
         try (var pool = Executors.newFixedThreadPool(2)) {
             var alice = pool.submit(() -> { gate.await(); return inventory.hold(aliceId, request); });
@@ -51,6 +52,7 @@ class InventoryConcurrencyTests {
             assertThat(List.of(a.outcome(), b.outcome())).containsExactlyInAnyOrder(Outcome.HELD, Outcome.SOLD_OUT);
             assertThat(inventory.hold(aliceId, request)).isEqualTo(a);
             assertThat(inventory.hold(bobId, request)).isEqualTo(b);
+            winner = a.outcome() == Outcome.HELD ? aliceId : bobId;
         }
         assertThat(events.response(events.get(event)).availability()).isEqualTo("SOLD_OUT");
         when(clock.instant()).thenReturn(until);
@@ -61,6 +63,35 @@ class InventoryConcurrencyTests {
         var next = new HoldRequest(event, tier, 1, until.plusSeconds(100));
         assertThat(inventory.hold(UUID.randomUUID(), next).outcome()).isEqualTo(Outcome.HELD);
         assertThat(inventory.hold(UUID.randomUUID(), next).outcome()).isEqualTo(Outcome.SOLD_OUT);
+        assertThat(inventory.confirm(winner, UUID.randomUUID()).status()).isEqualTo("EXPIRED");
+    }
+
+    @Test void concurrentPaymentAttemptsConsumeTheHoldOnlyOnceAndReplayAfterExpiry() throws Exception {
+        long event = create(1);
+        long tier = events.response(events.get(event)).tiers().getFirst().id();
+        var until = START.plusSeconds(10);
+        var operation = UUID.randomUUID();
+        assertThat(inventory.hold(operation, new HoldRequest(event, tier, 1, until)).outcome()).isEqualTo(Outcome.HELD);
+        events.changeStatus(event, EventStatus.DRAFT);
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        var gate = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var alice = pool.submit(() -> { gate.await(); return inventory.confirm(operation, first); });
+            var replay = pool.submit(() -> { gate.await(); return inventory.confirm(operation, second); });
+            gate.countDown();
+            var a = alice.get(8, TimeUnit.SECONDS);
+            var b = replay.get(8, TimeUnit.SECONDS);
+            assertThat(List.of(a.status(), b.status())).containsExactlyInAnyOrder("CONFIRMED", "CONFLICT");
+            when(clock.instant()).thenReturn(until);
+            assertThat(inventory.confirm(operation, a.confirmedAt() != null ? first : second))
+                    .isEqualTo(a.confirmedAt() != null ? a : b);
+        }
+        assertThat(inventory.activeQuantity(event, until)).isEqualTo(1);
+        events.changeStatus(event, EventStatus.PUBLISHED);
+        assertThat(events.response(events.get(event)).tiers().getFirst().available()).isZero();
+        assertThat(inventory.hold(UUID.randomUUID(), new HoldRequest(event, tier, 1, until.plusSeconds(30))).outcome())
+                .isEqualTo(Outcome.SOLD_OUT);
     }
 
     @Test void pricesAreFrozenAndUnpublishingOrClosingDoesNotReleaseAnActiveHold() {

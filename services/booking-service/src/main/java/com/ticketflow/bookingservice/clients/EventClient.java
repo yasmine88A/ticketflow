@@ -1,6 +1,7 @@
 package com.ticketflow.bookingservice.clients;
 
 import com.ticketflow.bookingservice.dto.HoldDecision;
+import com.ticketflow.bookingservice.dto.CheckoutResult;
 import com.ticketflow.bookingservice.dto.HoldRequest;
 import java.util.UUID;
 import org.springframework.cloud.openfeign.FeignClient;
@@ -16,4 +17,8 @@ public interface EventClient {
     HoldDecision hold(@PathVariable("operation") UUID operation,
                       @RequestHeader("X-TicketFlow-Inventory-Token") String credential,
                       @RequestBody HoldRequest request);
+
+    @PutMapping("/internal/inventory/holds/{operation}/confirmations/{paymentId}")
+    CheckoutResult confirm(@PathVariable UUID operation, @PathVariable UUID paymentId,
+                           @RequestHeader("X-TicketFlow-Inventory-Token") String credential);
 }

@@ -24,6 +24,9 @@ spring:
           event-service:
             connectTimeout: 2000
             readTimeout: 3000
+          ticket-service:
+            connectTimeout: 1500
+            readTimeout: 3000
 
 resilience4j:
   circuitbreaker:

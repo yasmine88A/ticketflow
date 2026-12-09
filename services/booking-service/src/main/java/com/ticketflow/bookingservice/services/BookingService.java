@@ -2,6 +2,7 @@ package com.ticketflow.bookingservice.services;
 
 import com.ticketflow.bookingservice.clients.EventClient;
 import com.ticketflow.bookingservice.dto.BookingResponse;
+import com.ticketflow.bookingservice.dto.CheckoutState;
 import com.ticketflow.bookingservice.dto.CreateBookingRequest;
 import com.ticketflow.bookingservice.dto.HoldDecision;
 import com.ticketflow.bookingservice.dto.HoldDecision.Outcome;
@@ -82,6 +83,12 @@ public class BookingService {
         Booking resolved = resolve(booking);
         Outcome outcome = resolved.getOutcome();
         if (outcome == Outcome.PENDING) return new Submission(HttpStatus.ACCEPTED, response(resolved));
+        if (resolved.getCheckoutState() == CheckoutState.CONFIRMED) return new Submission(HttpStatus.OK, response(resolved));
+        if (resolved.getCheckoutState() == CheckoutState.PENDING) return new Submission(HttpStatus.ACCEPTED, response(resolved));
+        if (resolved.getCheckoutState() == CheckoutState.EXPIRED) throw rejected(Outcome.EXPIRED);
+        if (resolved.getCheckoutState() == CheckoutState.CONFLICT) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Confirmation de la réservation indisponible.");
+        }
         if (outcome == Outcome.HELD && resolved.getExpiresAt().isAfter(clock.instant())) {
             return new Submission(created ? HttpStatus.CREATED : HttpStatus.OK, response(resolved));
         }

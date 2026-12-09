@@ -11,6 +11,9 @@ import { AuthService } from './core/auth.service';
       <nav aria-label="Navigation principale">
         <a routerLink="/evenements" routerLinkActive="active">Les événements</a>
         <a routerLink="/mes-reservations" routerLinkActive="active">Mes réservations</a>
+        @if (auth.connected()) {
+          <a routerLink="/mes-billets" routerLinkActive="active">Mes billets</a>
+        }
         @if (auth.isAdmin()) {
           <a routerLink="/administration" routerLinkActive="active">Administration</a>
         }

@@ -1,4 +1,4 @@
-import { test, expect, Page } from '@playwright/test';
+import { test, expect, Page, APIRequestContext, Browser } from '@playwright/test';
 import { execFileSync } from 'node:child_process';
 import { openSync, closeSync, readFileSync } from 'node:fs';
 import path from 'node:path';
@@ -251,5 +251,160 @@ test('administration du catalogue, publication, réservation et dépublication',
     }
   } finally {
     for (const { context } of sessions) await context.close();
+  }
+});
+
+const gateway = 'http://localhost:8080';
+
+async function demoSession(browser: Browser, username: string, path: string, endpoint: string) {
+  const context = await browser.newContext();
+  const page = await context.newPage();
+  try {
+    await page.goto('http://localhost:4200' + path);
+    const authenticated = page.waitForRequest(req =>
+      new URL(req.url()).pathname === endpoint && !!req.headers()['authorization']);
+    await login(page, username, demoPassword(username));
+    return { context, page, headers: { Authorization: (await authenticated).headers()['authorization'] } };
+  } catch (error) {
+    await context.close();
+    throw error;
+  }
+}
+
+async function publishedEvent(request: APIRequestContext, headers: { Authorization: string }, startsAt: Date) {
+  const created = await request.post(gateway + '/api/v1/admin/events', {
+    headers, data: {
+      name: 'DÉMO paiement ' + Date.now(), description: 'Recette des billets', startsAt: startsAt.toISOString(),
+      venue: 'Salle Horizon', category: 'Atelier', capacity: 2,
+      tiers: [{ label: 'Standard', unitPriceMad: 12.50, capacity: 2, maxPerOrder: 2 }]
+    }
+  });
+  expect(created.status(), await created.text()).toBe(201);
+  const event = (await created.json()).event;
+  expect((await request.post(gateway + '/api/v1/admin/events/' + event.id + '/publish', { headers })).status()).toBe(200);
+  return event;
+}
+
+async function openCheckout(page: Page, eventId: number, quantity: number) {
+  await page.goto('http://localhost:4200/evenements/' + eventId);
+  if (quantity > 1) await page.getByLabel('Quantité', { exact: true }).fill(String(quantity));
+  await page.getByRole('button', { name: 'Réserver', exact: true }).click();
+  const created = page.waitForResponse(res => res.url().endsWith('/api/v1/bookings') && res.request().method() === 'POST');
+  await page.getByRole('button', { name: 'Confirmer la réservation' }).click();
+  const reservation = await created;
+  expect(reservation.status()).toBe(201);
+  const booking = await reservation.json();
+  await page.getByRole('link', { name: /Voir mes réservations/ }).click();
+  const row = page.locator('.booking-row').filter({
+    has: page.getByText('RÉSERVATION N° ' + booking.id, { exact: true })
+  });
+  await expect(row.getByRole('link', { name: 'Paiement · Simulation' })).toBeVisible();
+  await row.getByRole('link', { name: 'Paiement · Simulation' }).click();
+  await expect(page.getByRole('heading', { name: /Paiement · Simulation/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Simuler une réussite' })).toBeEnabled();
+  return booking;
+}
+
+function ticketProcess(action: 'Start' | 'Stop') {
+  const log = openSync(path.resolve(__dirname, '../../.local-run/ticket-' + action.toLowerCase() + '-check.log'), 'w');
+  try {
+    execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass',
+      '-File', path.resolve(__dirname, '../../scripts/Set-DemoTicketService.ps1'), '-Action', action], {
+      timeout: 100000, stdio: ['ignore', log, log]
+    });
+  } finally { closeSync(log); }
+}
+
+test('simulation refusée et annulée, réussite, reprise des billets et isolation Alice/Bob', async ({ request, browser }) => {
+  test.setTimeout(235000);
+  const admin = await demoSession(browser, 'catalogue-admin', '/administration', '/api/v1/admin/events');
+  const alice = await demoSession(browser, 'alice', '/mes-reservations', '/api/v1/me/bookings');
+  try {
+    const event = await publishedEvent(request, admin.headers, new Date(Date.now() + 86_400_000));
+    const booking = await openCheckout(alice.page, event.id, 2);
+    expect(booking.totalMad).toBe(25);
+    await expect(alice.page.locator('input')).toHaveCount(0);
+    const ticketsPath = '/api/v1/me/tickets?bookingId=' + booking.id;
+    const attemptsPath = '/api/v1/payments/' + booking.id;
+    const simulationPath = attemptsPath + '/simulate';
+    for (const [action, result] of [
+      ['Simuler un échec', 'Paiement simulé refusé'],
+      ['Annuler la tentative', 'Tentative annulée']
+    ]) {
+      await alice.page.getByRole('button', { name: action }).click();
+      await expect(alice.page.getByText(result, { exact: true })).toBeVisible();
+      expect(await (await request.get(gateway + ticketsPath, { headers: alice.headers })).json()).toEqual([]);
+      expect((await (await request.get(gateway + '/api/v1/bookings/' + booking.id, { headers: alice.headers })).json()).status)
+        .toBe('TEMPORARY');
+    }
+    ticketProcess('Stop');
+    let attempt: { id: string; status: string };
+    try {
+      const successful = alice.page.waitForResponse(res => res.url().endsWith(simulationPath) && res.request().method() === 'POST');
+      await alice.page.getByRole('button', { name: 'Simuler une réussite' }).click();
+      const response = await successful;
+      expect(response.status()).toBe(201);
+      attempt = await response.json();
+      expect(attempt.status).toBe('SUCCEEDED');
+      await expect(alice.page.getByText('Réservation confirmée', { exact: true })).toBeVisible();
+      await expect(alice.page.getByText('Émission des billets en cours.')).toBeVisible();
+      const key = response.request().headers()['idempotency-key'];
+      const replay = await request.post(gateway + simulationPath, {
+        headers: { ...alice.headers, 'Idempotency-Key': key }, data: { scenario: 'SUCCESS' }
+      });
+      expect(replay.status()).toBe(200);
+      expect((await replay.json()).id).toBe(attempt.id);
+    } finally { ticketProcess('Start'); }
+    await alice.page.getByRole('link', { name: 'Voir les billets' }).click({ timeout: 50000 });
+    const codes = alice.page.locator('.ticket-code');
+    await expect(codes).toHaveCount(2);
+    const original = await codes.allTextContents();
+    expect(new Set(original).size).toBe(2);
+    await alice.page.reload();
+    await expect(codes).toHaveCount(2);
+    expect(await codes.allTextContents()).toEqual(original);
+    expect((await (await request.get(gateway + '/api/v1/events/' + event.id)).json()).tiers[0].available).toBe(0);
+
+    const bob = await demoSession(browser, 'bob', '/mes-reservations', '/api/v1/me/bookings');
+    try {
+      await bob.page.goto('http://localhost:4200/paiement/' + booking.id);
+      await expect(bob.page.getByRole('alert')).toContainText('introuvable');
+      await bob.page.goto('http://localhost:4200/mes-billets?reservation=' + booking.id);
+      await expect(bob.page.getByText('Aucun billet disponible.')).toBeVisible();
+      for (const endpoint of [gateway, 'http://localhost:8084']) {
+        expect((await request.get(endpoint + '/api/v1/payments/attempts/' + attempt.id, { headers: bob.headers })).status()).toBe(404);
+        expect(await (await request.get(endpoint + attemptsPath, { headers: bob.headers })).json()).toEqual([]);
+        expect((await request.post(endpoint + simulationPath, {
+          headers: { ...bob.headers, 'Idempotency-Key': randomUUID() }, data: { scenario: 'SUCCESS' }
+        })).status()).toBe(404);
+      }
+      for (const endpoint of [gateway, 'http://localhost:8085']) {
+        expect((await request.get(endpoint + '/api/v1/me/tickets/' + original[0], { headers: bob.headers })).status()).toBe(404);
+      }
+    } finally { await bob.context.close(); }
+  } finally {
+    await alice.context.close();
+    await admin.context.close();
+  }
+});
+
+test('expiration réelle de la réservation avant paiement, aucun billet', async ({ request, browser }) => {
+  test.setTimeout(155000);
+  const admin = await demoSession(browser, 'catalogue-admin', '/administration', '/api/v1/admin/events');
+  const alice = await demoSession(browser, 'alice', '/mes-reservations', '/api/v1/me/bookings');
+  try {
+    const event = await publishedEvent(request, admin.headers, new Date(Date.now() + 55000));
+    const booking = await openCheckout(alice.page, event.id, 1);
+    await expect(alice.page.getByText('Réservation expirée', { exact: true })).toBeVisible({ timeout: 75000 });
+    await expect(alice.page.getByRole('button', { name: 'Simuler une réussite' })).toHaveCount(0);
+    const denied = await request.post(gateway + '/api/v1/payments/' + booking.id + '/simulate', {
+      headers: { ...alice.headers, 'Idempotency-Key': randomUUID() }, data: { scenario: 'SUCCESS' }
+    });
+    expect(denied.status()).toBe(410);
+    const tickets = await request.get(gateway + '/api/v1/me/tickets?bookingId=' + booking.id, { headers: alice.headers });
+    expect(await tickets.json()).toEqual([]);
+  } finally {
+    await alice.context.close();
+    await admin.context.close();
   }
 });

@@ -1,4 +1,16 @@
-# Résultats de validation — 8 décembre 2026
+# Résultats de validation TicketFlow
+
+## Paiement simulé, confirmation et billets — 8–9 décembre 2026
+
+- `mvn.cmd -B -ntp verify` passe sur les huit modules exécutables avec **45 tests, 0 échec, 0 erreur, 0 ignoré**. Les nouvelles suites couvrent la confirmation concurrente de l’inventaire, la reprise de Booking après une réponse distante incertaine, la simulation et ses profils, et l’émission concurrente des billets.
+- **12 tests ciblés passent sur PostgreSQL 16.16**, avec une base vierge par service. Les suites InventoryConcurrencyTests, CheckoutServiceTests, PaymentApiTests et TicketApiTests appliquent les migrations et vérifient les verrous, les contraintes d’unicité et la reprise. Le conteneur jetable a été arrêté après les tests.
+- Le build Angular de production et la vérification TypeScript de la recette Edge passent. Les scripts PowerShell sont analysés par le parseur Windows.
+- Les bases H2 existantes d’Event et de Booking ont été copiées avant la migration V3. Payment et Ticket possèdent leur propre base et appliquent leur migration V1.
+- Les **cinq scénarios Microsoft Edge sont validés** sur la pile H2 persistante et le vrai formulaire Keycloak. Les trois scénarios existants passent lors du premier lancement. Les deux nouveaux passent après relance ciblée suite à la correction du sélecteur de réservation et du contrôle d’arrêt Windows.
+- Alice vérifie le montant de 25 MAD pour deux places, puis un refus et une annulation sans confirmation ni billet. Lors de la réussite, Booking confirme alors que Ticket Service est arrêté. Le rejeu garde le même identifiant. Après redémarrage de Ticket Service, deux codes distincts apparaissent et restent identiques après actualisation. La disponibilité publique reste à zéro.
+- Bob voit une réservation introuvable et une liste de billets vide dans Angular. Les API, via la Gateway et en accès direct, refusent sa tentative sur la réservation d’Alice et la lecture de sa tentative et de ses billets. Le scénario d’expiration réel confirme HTTP 410 et l’absence de billets.
+
+Le [contrat de paiement et des billets](PAIEMENT-BILLETS.md) décrit les règles et la recette manuelle.
 
 ## Réservations temporaires et inventaire
 
@@ -12,7 +24,7 @@
 - Les **3 scénarios Edge passent en 2,7 minutes** sur la pile locale migrée. Le test couvre notamment le prix enregistré, l’événement complet après la prise de la dernière place, le rejeu avec la même référence, l’isolation Alice/Bob et le maintien d’une réservation après dépublication.
 - Le test de panne arrête Event Service et reçoit HTTP 202. La demande est toujours en attente après le redémarrage de Booking. Après le redémarrage d’Event, elle est résolue automatiquement et son rejeu renvoie la même référence. Les trois événements historiques de démonstration gardent leurs identifiants.
 
-La recette vérifie les migrations, le stock temporaire et la reprise. Elle ne couvre pas la restauration d’une sauvegarde de production, le paiement ou le transfert du stock temporaire vers des places vendues.
+Cette recette antérieure vérifiait les migrations d’origine, le stock temporaire et sa reprise. Les résultats relatifs au paiement et au transfert vers les places vendues figurent à la section précédente.
 
 Le [contrat d’inventaire et de réservation](RESERVATIONS-TEMPORAIRES.md) précise les règles et la séparation des deux transactions.
 

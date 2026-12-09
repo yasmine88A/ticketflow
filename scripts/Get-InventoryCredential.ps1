@@ -1,11 +1,16 @@
-﻿param([Parameter(Mandatory)][string]$DataDirectory)
+﻿param(
+    [Parameter(Mandatory)][string]$DataDirectory,
+    [ValidateSet('Inventory','Payment','Ticket')][string]$Channel = 'Inventory'
+)
 $ErrorActionPreference = 'Stop'
-if ($env:TICKETFLOW_INVENTORY_TOKEN) {
-    if ($env:TICKETFLOW_INVENTORY_TOKEN.Length -lt 32) { throw 'Token interne trop court.' }
-    return $env:TICKETFLOW_INVENTORY_TOKEN
+$name = 'TICKETFLOW_' + $Channel.ToUpperInvariant() + '_TOKEN'
+$provided = [Environment]::GetEnvironmentVariable($name)
+if ($provided) {
+    if ($provided.Length -lt 32) { throw 'Token interne trop court.' }
+    return $provided
 }
 
-$credentialFile = Join-Path $DataDirectory 'inventory-token'
+$credentialFile = Join-Path $DataDirectory ($Channel.ToLowerInvariant() + '-token')
 if (-not (Test-Path -LiteralPath $credentialFile)) {
     $generator = [System.Security.Cryptography.RandomNumberGenerator]::Create()
     $randomBytes = New-Object byte[] 32

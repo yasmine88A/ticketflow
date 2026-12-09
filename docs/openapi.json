@@ -1,9 +1,9 @@
 {
   "openapi": "3.0.3",
   "info": {
-    "title": "TicketFlow — catalogue et réservations",
-    "version": "0.3.0",
-    "description": "Catalogue publié et réservations temporaires. Les API d’inventaire internes ne passent pas par Gateway."
+    "title": "TicketFlow — catalogue, réservations, paiements et billets",
+    "version": "0.4.0",
+    "description": "Catalogue publié et espace client. Les API internes ne sont pas exposées par la Gateway."
   },
   "servers": [
     {
@@ -638,6 +638,310 @@
           }
         }
       }
+    },
+    "/api/v1/payments/simulation": {
+      "get": {
+        "summary": "Disponibilité du simulateur",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Simulation autorisée pour ce déploiement",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "enabled"
+                  ],
+                  "properties": {
+                    "enabled": {
+                      "type": "boolean"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle CUSTOMER requis"
+          }
+        }
+      }
+    },
+    "/api/v1/payments/{bookingId}": {
+      "parameters": [
+        {
+          "name": "bookingId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          }
+        }
+      ],
+      "get": {
+        "summary": "Tentatives de paiement personnelles",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Liste personnelle, de la plus récente à la plus ancienne",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "maxItems": 50,
+                  "items": {
+                    "$ref": "#/components/schemas/PaymentAttempt"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle CUSTOMER requis"
+          }
+        }
+      }
+    },
+    "/api/v1/payments/attempts/{id}": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "summary": "État d’une tentative personnelle",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Tentative",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAttempt"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Tentative absente ou appartenant à un autre compte"
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle CUSTOMER requis"
+          }
+        }
+      }
+    },
+    "/api/v1/payments/{bookingId}/simulate": {
+      "parameters": [
+        {
+          "name": "bookingId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          }
+        }
+      ],
+      "post": {
+        "summary": "Simuler un paiement (profils demo ou test)",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Rejeu résolu de la même tentative",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAttempt"
+                }
+              }
+            }
+          },
+          "201": {
+            "description": "Nouvelle tentative résolue",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAttempt"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Rapprochement en cours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PaymentAttempt"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Scénario ou clé d’idempotence invalide"
+          },
+          "404": {
+            "description": "Réservation introuvable ou simulation désactivée"
+          },
+          "409": {
+            "description": "Clé déjà utilisée pour un autre scénario ou état incompatible"
+          },
+          "410": {
+            "description": "Réservation expirée avant le début de la tentative"
+          },
+          "503": {
+            "description": "Service de réservation indisponible"
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle CUSTOMER requis"
+          }
+        },
+        "parameters": [
+          {
+            "name": "Idempotency-Key",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SimulationRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/me/tickets": {
+      "get": {
+        "summary": "Billets personnels",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Billets du propriétaire",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "maxItems": 200,
+                  "items": {
+                    "$ref": "#/components/schemas/Ticket"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle CUSTOMER requis"
+          }
+        },
+        "parameters": [
+          {
+            "name": "bookingId",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 1
+            }
+          }
+        ]
+      }
+    },
+    "/api/v1/me/tickets/{code}": {
+      "parameters": [
+        {
+          "name": "code",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "summary": "Vérifier le statut de mon billet",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Billet et statut",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Ticket"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Billet absent ou appartenant à un autre compte"
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle CUSTOMER requis"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -723,7 +1027,9 @@
         "required": [
           "id",
           "eventId",
-          "status"
+          "status",
+          "confirmedAt",
+          "ticketsIssued"
         ],
         "properties": {
           "id": {
@@ -745,6 +1051,8 @@
               "HISTORICAL",
               "PENDING",
               "TEMPORARY",
+              "CONFIRMING",
+              "CONFIRMED",
               "EXPIRED",
               "REJECTED"
             ]
@@ -778,6 +1086,14 @@
           "rejectionCode": {
             "type": "string",
             "nullable": true
+          },
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "ticketsIssued": {
+            "type": "boolean"
           }
         }
       },
@@ -940,6 +1256,128 @@
           "available": {
             "type": "integer",
             "minimum": 0
+          }
+        }
+      },
+      "SimulationRequest": {
+        "type": "object",
+        "required": [
+          "scenario"
+        ],
+        "properties": {
+          "scenario": {
+            "type": "string",
+            "enum": [
+              "SUCCESS",
+              "FAILURE",
+              "CANCELLED"
+            ]
+          }
+        }
+      },
+      "PaymentAttempt": {
+        "type": "object",
+        "required": [
+          "id",
+          "bookingId",
+          "status",
+          "amountMad",
+          "createdAt"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bookingId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "PROCESSING",
+              "SUCCEEDED",
+              "FAILED",
+              "CANCELLED",
+              "EXPIRED",
+              "REJECTED"
+            ]
+          },
+          "amountMad": {
+            "type": "number",
+            "minimum": 0
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "Ticket": {
+        "type": "object",
+        "required": [
+          "code",
+          "bookingId",
+          "ordinal",
+          "status",
+          "issuedAt",
+          "eventId",
+          "eventName",
+          "tierLabel",
+          "confirmedAt",
+          "eventStartsAt",
+          "venue"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bookingId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "ordinal": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "ACTIVE"
+            ]
+          },
+          "issuedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "eventId": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          },
+          "eventName": {
+            "type": "string"
+          },
+          "tierLabel": {
+            "type": "string"
+          },
+          "confirmedAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "eventStartsAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "venue": {
+            "type": "string",
+            "nullable": true
           }
         }
       }
