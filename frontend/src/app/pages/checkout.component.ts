@@ -113,7 +113,7 @@ export class CheckoutComponent {
     this.refresh();
     interval(3000).pipe(takeUntilDestroyed()).subscribe(() => {
       const item = this.booking();
-      if (item && (item.status === 'TEMPORARY' || item.status === 'CONFIRMING' || this.processing()
+      if (item && (item.status === 'TEMPORARY' || item.status === 'CONFIRMING' || item.status === 'CANCELLING' || this.processing()
           || (item.status === 'CONFIRMED' && !item.ticketsIssued))) this.refresh();
     });
   }

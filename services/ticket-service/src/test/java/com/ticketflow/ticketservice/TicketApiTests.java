@@ -15,6 +15,7 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
@@ -58,6 +59,23 @@ class TicketApiTests {
                          "quantity":1,"confirmedAt":"2026-12-08T12:00:00Z"}
                         """)).andExpect(status().isUnauthorized());
         assertThat(tickets.mine("alice", 122L)).isEmpty();
+    }
+
+    @Test void invalidationKeepsExistingCodesAndPreventsLateIssuance() throws Exception {
+        var at = Instant.parse("2026-12-10T12:00:00Z");
+        var request = new IssueRequest("alice", 77, "Atelier", "Standard", 1, at, at.plusSeconds(3600), "Rabat");
+        assertThat(tickets.issue(123, request).count()).isEqualTo(1);
+        var code = tickets.mine("alice", 123L).getFirst().code();
+        tickets.invalidate(123);
+        tickets.invalidate(123);
+        http.perform(get("/api/v1/me/tickets/{code}", code).with(customer("alice")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.status").value("INVALIDATED"));
+        tickets.invalidate(124);
+        assertThatThrownBy(() -> tickets.issue(124, request))
+                .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+        assertThat(tickets.mine("alice", 124L)).isEmpty();
+        http.perform(put("/internal/tickets/bookings/123/invalidation").with(customer("alice")))
+                .andExpect(status().isUnauthorized());
     }
 
     private RequestPostProcessor customer(String owner) {

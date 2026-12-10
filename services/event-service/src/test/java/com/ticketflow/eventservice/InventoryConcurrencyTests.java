@@ -122,6 +122,54 @@ class InventoryConcurrencyTests {
         assertThat(inventory.hold(UUID.randomUUID(), request).outcome()).isEqualTo(Outcome.SALES_CLOSED);
     }
 
+    @Test void paymentAndUnpaidCancellationCompeteForTheSameAllocation() throws Exception {
+        var event = create(1);
+        var tier = events.response(events.get(event)).tiers().getFirst().id();
+        var operation = UUID.randomUUID();
+        var request = new HoldRequest(event, tier, 1, START.plusSeconds(60));
+        assertThat(inventory.hold(operation, request).outcome()).isEqualTo(Outcome.HELD);
+        var gate = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            var payment = pool.submit(() -> { gate.await(); return inventory.confirm(operation, UUID.randomUUID()).status(); });
+            var cancellation = pool.submit(() -> { gate.await(); return inventory.authorizeCancellation(operation, false).status(); });
+            gate.countDown();
+            var paid = payment.get(8, TimeUnit.SECONDS);
+            var cancelled = cancellation.get(8, TimeUnit.SECONDS);
+            if ("CONFIRMED".equals(paid)) {
+                assertThat(cancelled).isEqualTo("CONFLICT");
+                assertThat(inventory.authorizeCancellation(operation, true).status()).isEqualTo("AUTHORIZED");
+            } else {
+                assertThat(paid).isEqualTo("CONFLICT");
+                assertThat(cancelled).isEqualTo("AUTHORIZED");
+            }
+        }
+        assertThat(inventory.activeQuantity(event, START)).isEqualTo(1);
+        inventory.releaseCancellation(operation);
+        assertThat(inventory.hold(UUID.randomUUID(), request).outcome()).isEqualTo(Outcome.HELD);
+        inventory.releaseCancellation(operation);
+        assertThat(inventory.hold(UUID.randomUUID(), request).outcome()).isEqualTo(Outcome.SOLD_OUT);
+    }
+
+    @Test void policyRefusesAfterStartButAnAuthorizedCancellationCanStillFinish() {
+        var event = create(2);
+        var tier = events.response(events.get(event)).tiers().getFirst().id();
+        var first = UUID.randomUUID();
+        var second = UUID.randomUUID();
+        var request = new HoldRequest(event, tier, 1, START.plusSeconds(60));
+        inventory.hold(first, request);
+        inventory.hold(second, request);
+        inventory.confirm(first, UUID.randomUUID());
+        inventory.confirm(second, UUID.randomUUID());
+        assertThat(inventory.authorizeCancellation(first, true).status()).isEqualTo("AUTHORIZED");
+        var cutOff = START.plusSeconds(3600);
+        when(clock.instant()).thenReturn(cutOff);
+        assertThat(inventory.authorizeCancellation(second, true).status()).isEqualTo("CUTOFF_PASSED");
+        assertThat(inventory.authorizeCancellation(first, true).status()).isEqualTo("AUTHORIZED");
+        assertThat(inventory.activeQuantity(event, cutOff)).isEqualTo(2);
+        inventory.releaseCancellation(first);
+        assertThat(inventory.activeQuantity(event, cutOff)).isEqualTo(1);
+    }
+
     private long create(int capacity) {
         var event = events.createDraft(details(capacity));
         return events.changeStatus(event.getId(), EventStatus.PUBLISHED).getId();

@@ -49,8 +49,7 @@ public class CheckoutService {
 
     public Quote quote(long id, String owner) {
         var booking = bookings.findByIdAndOwnerSubject(id, owner).orElseThrow(CheckoutService::notFound);
-        var response = BookingResponse.from(booking, clock.instant());
-        return new Quote(response.status(), response.totalMad(), response.expiresAt());
+        return new Quote(BookingResponse.statusOf(booking, clock.instant()), booking.getTotalMad(), booking.getExpiresAt());
     }
 
     public CheckoutResult authorize(long id, UUID attempt, String owner, BigDecimal amount) {
@@ -60,7 +59,9 @@ public class CheckoutService {
             if (row.getOutcome() != Outcome.HELD || amount == null || row.getTotalMad().compareTo(amount) != 0) {
                 throw new ResponseStatusException(HttpStatus.CONFLICT, "Le paiement ne correspond pas à cette réservation.");
             }
-            if (row.getPaymentAttemptId() == null) row.beginCheckout(attempt, clock.instant().plusSeconds(5));
+            if (row.getPaymentAttemptId() == null && !row.cancellationBlocksCheckout()) {
+                row.beginCheckout(attempt, clock.instant().plusSeconds(5));
+            }
             return row;
         });
         if (!attempt.equals(booking.getPaymentAttemptId())) return new CheckoutResult(CheckoutState.CONFLICT, null, null, null);
@@ -94,7 +95,7 @@ public class CheckoutService {
 
     public void recover(Booking booking) {
         var row = confirm(booking);
-        if (row.getCheckoutState() != CheckoutState.CONFIRMED || row.isTicketsIssued()) return;
+        if (row.getCheckoutState() != CheckoutState.CONFIRMED || row.isTicketsIssued() || row.cancellationBlocksCheckout()) return;
         TicketClient.Issued issued = null;
         if (ticketCredential.length() >= 32) {
             try {
@@ -110,7 +111,7 @@ public class CheckoutService {
         boolean done = issued != null && issued.count() == row.getQuantity();
         transaction.executeWithoutResult(status -> {
             var latest = bookings.findForUpdate(row.getId()).orElseThrow();
-            if (!latest.isTicketsIssued()) {
+            if (!latest.isTicketsIssued() && !latest.cancellationBlocksCheckout()) {
                 if (done) latest.markTicketsIssued();
                 else latest.retryCheckoutAt(clock.instant().plusSeconds(5));
             }

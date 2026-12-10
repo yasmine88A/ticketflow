@@ -19,9 +19,12 @@ import org.springframework.web.server.ResponseStatusException;
 @Service
 public class TicketService {
     private static final String PROJECTION = """
-            select t.code,t.booking_id,t.ordinal,t.status,t.issued_at,o.event_id,o.event_name,
+            select t.code,t.booking_id,t.ordinal,
+                   case when g.invalidated_at is not null then 'INVALIDATED' else t.status end as status,
+                   t.issued_at,o.event_id,o.event_name,
                    o.tier_label,o.confirmed_at,o.event_starts_at,o.venue
             from tickets t join ticket_orders o on o.booking_id = t.booking_id
+            left join ticket_order_guards g on g.booking_id = t.booking_id
             """;
     private final JdbcClient sql;
     private final TransactionTemplate transaction;
@@ -32,12 +35,18 @@ public class TicketService {
     }
 
     public Issued issue(long bookingId, IssueRequest incoming) {
-        var order = existingOrder(bookingId);
-        if (order != null) return existing(bookingId, order, incoming);
+        ensureGuard(bookingId);
+        return transaction.execute(status -> {
+            if (lockGuard(bookingId)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT, "Cette réservation a été annulée.");
+            }
+            var order = existingOrder(bookingId);
+            if (order != null) return existing(bookingId, order, incoming);
+            return insertOrder(bookingId, incoming);
+        });
+    }
 
-        try {
-            // The primary key arbitrates simultaneous deliveries. All tickets commit with the order.
-            return transaction.execute(status -> {
+    private Issued insertOrder(long bookingId, IssueRequest incoming) {
                 sql.sql("""
                         insert into ticket_orders (booking_id,owner_subject,event_id,event_name,tier_label,
                             quantity,confirmed_at,event_starts_at,venue)
@@ -56,12 +65,30 @@ public class TicketService {
                             .param("ordinal", number).param("issued", issuedAt).update();
                 }
                 return new Issued(incoming.quantity());
-            });
-        } catch (DuplicateKeyException race) {
-            var committed = existingOrder(bookingId);
-            if (committed == null) throw race;
-            return existing(bookingId, committed, incoming);
+    }
+
+    public void invalidate(long bookingId) {
+        ensureGuard(bookingId);
+        transaction.executeWithoutResult(status -> {
+            lockGuard(bookingId);
+            sql.sql("""
+                    update ticket_order_guards set invalidated_at = :now
+                    where booking_id = :id and invalidated_at is null
+                    """).param("id", bookingId).param("now", OffsetDateTime.now(ZoneOffset.UTC)).update();
+        });
+    }
+
+    private void ensureGuard(long bookingId) {
+        try {
+            sql.sql("insert into ticket_order_guards (booking_id) values (:id)").param("id", bookingId).update();
+        } catch (DuplicateKeyException existing) {
+            // The guard already exists. Insert outside the locking transaction for PostgreSQL.
         }
+    }
+
+    private boolean lockGuard(long bookingId) {
+        return sql.sql("select invalidated_at from ticket_order_guards where booking_id = :id for update")
+                .param("id", bookingId).query((rs, row) -> rs.getObject(1) != null).single();
     }
 
     private IssueRequest existingOrder(long bookingId) {

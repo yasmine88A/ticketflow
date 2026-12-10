@@ -2,6 +2,7 @@ package com.ticketflow.bookingservice.entities;
 
 import com.ticketflow.bookingservice.dto.CreateBookingRequest;
 import com.ticketflow.bookingservice.dto.CheckoutResult;
+import com.ticketflow.bookingservice.dto.CancellationState;
 import com.ticketflow.bookingservice.dto.CheckoutState;
 import com.ticketflow.bookingservice.dto.HoldDecision;
 import com.ticketflow.bookingservice.dto.HoldDecision.Outcome;
@@ -66,6 +67,16 @@ public class Booking {
     private Instant confirmedEventStart;
     private String confirmedVenue;
     private boolean ticketsIssued;
+
+    @Enumerated(EnumType.STRING)
+    @Column(length = 20)
+    private CancellationState cancellationState;
+    private Instant cancellationRetryAt;
+    @Column(length = 32)
+    private String cancellationRefusal;
+    private Instant cancelledAt;
+    @Column(precision = 20, scale = 2)
+    private BigDecimal refundAmountMad;
 
     protected Booking() {
     }
@@ -132,6 +143,38 @@ public class Booking {
     }
 
     public void retryCheckoutAt(Instant time) { checkoutRetryAt = time; }
+
+    public void requestCancellation(Instant retryAt) {
+        progressCancellation(CancellationState.REQUESTED, retryAt);
+        checkoutRetryAt = null;
+    }
+
+    public void progressCancellation(CancellationState next, Instant retryAt) {
+        cancellationState = next;
+        cancellationRetryAt = retryAt;
+    }
+
+    public void refuseCancellation(String reason, Instant now) {
+        progressCancellation(CancellationState.REFUSED, null);
+        cancellationRefusal = reason;
+        if (checkoutState == CheckoutState.CONFIRMED && !ticketsIssued) checkoutRetryAt = now;
+    }
+
+    public void recordRefund(BigDecimal amount) { refundAmountMad = amount; }
+
+    public void completeCancellation(Instant now) {
+        progressCancellation(CancellationState.CANCELLED, null);
+        cancelledAt = now;
+    }
+
+    public boolean cancellationBlocksCheckout() {
+        return cancellationState != null && cancellationState != CancellationState.REFUSED;
+    }
+
+    public CancellationState getCancellationState() { return cancellationState; }
+    public String getCancellationRefusal() { return cancellationRefusal; }
+    public Instant getCancelledAt() { return cancelledAt; }
+    public BigDecimal getRefundAmountMad() { return refundAmountMad; }
     public UUID getPaymentAttemptId() { return paymentAttemptId; }
     public CheckoutState getCheckoutState() { return checkoutState; }
     public Instant getConfirmedAt() { return confirmedAt; }

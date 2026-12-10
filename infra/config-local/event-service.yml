@@ -2,10 +2,14 @@ server:
   port: 8082
 spring:
   datasource:
-    url: jdbc:h2:file:${TICKETFLOW_DATA_DIR:./.local-data}/events;DB_CLOSE_ON_EXIT=FALSE
+    url: jdbc:h2:file:${TICKETFLOW_DATA_DIR:./.local-data}/events;DB_CLOSE_ON_EXIT=FALSE;WRITE_DELAY=0
     username: sa
     password: ""
   jpa:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+
+ticketflow:
+  cancellation:
+    cutoff-before-start: PT0S

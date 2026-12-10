@@ -35,16 +35,19 @@ public class BookingService {
     private final Clock clock;
     private final Duration holdDuration;
     private final String credential;
+    private final boolean cancellationEnabled;
 
     public BookingService(EventClient events, BookingRepository repository, TransactionTemplate transaction,
                           Clock clock, @Value("${ticketflow.booking.hold-duration:PT10M}") Duration holdDuration,
-                          @Value("${TICKETFLOW_INVENTORY_TOKEN:}") String credential) {
+                          @Value("${TICKETFLOW_INVENTORY_TOKEN:}") String credential,
+                          @Value("${ticketflow.cancellation.enabled:false}") boolean cancellationEnabled) {
         this.events = events;
         this.repository = repository;
         this.transaction = transaction;
         this.clock = clock;
         this.holdDuration = holdDuration;
         this.credential = credential;
+        this.cancellationEnabled = cancellationEnabled;
         if (holdDuration.compareTo(Duration.ofSeconds(1)) < 0 || holdDuration.compareTo(Duration.ofHours(1)) > 0) {
             throw new IllegalArgumentException("La durée de réservation doit être comprise entre 1 seconde et 1 heure.");
         }
@@ -82,6 +85,9 @@ public class BookingService {
         }
         Booking resolved = resolve(booking);
         Outcome outcome = resolved.getOutcome();
+        if (resolved.cancellationBlocksCheckout()) {
+            return new Submission(HttpStatus.OK, response(resolved));
+        }
         if (outcome == Outcome.PENDING) return new Submission(HttpStatus.ACCEPTED, response(resolved));
         if (resolved.getCheckoutState() == CheckoutState.CONFIRMED) return new Submission(HttpStatus.OK, response(resolved));
         if (resolved.getCheckoutState() == CheckoutState.PENDING) return new Submission(HttpStatus.ACCEPTED, response(resolved));
@@ -152,7 +158,7 @@ public class BookingService {
     }
 
     public BookingResponse response(Booking booking) {
-        return BookingResponse.from(booking, clock.instant());
+        return BookingResponse.from(booking, clock.instant(), cancellationEnabled);
     }
 
     private static void requireOwner(String subject) {

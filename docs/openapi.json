@@ -2,7 +2,7 @@
   "openapi": "3.0.3",
   "info": {
     "title": "TicketFlow — catalogue, réservations, paiements et billets",
-    "version": "0.4.0",
+    "version": "0.5.0",
     "description": "Catalogue publié et espace client. Les API internes ne sont pas exposées par la Gateway."
   },
   "servers": [
@@ -942,6 +942,122 @@
           }
         }
       }
+    },
+    "/api/v1/me/profile": {
+      "get": {
+        "summary": "Consulter son profil",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Profil du sujet du JWT",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerProfile"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Profil non initialisé"
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle CUSTOMER requis"
+          }
+        }
+      },
+      "put": {
+        "summary": "Initialiser son profil par sujet du JWT, sans corps",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Même profil après rejeu",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomerProfile"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle CUSTOMER requis"
+          }
+        }
+      }
+    },
+    "/api/v1/bookings/{id}/cancellation": {
+      "parameters": [
+        {
+          "name": "id",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "integer",
+            "format": "int64",
+            "minimum": 1
+          }
+        }
+      ],
+      "put": {
+        "summary": "Demander ou relire l’annulation de sa réservation, sans corps",
+        "security": [
+          {
+            "bearerAuth": []
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Annulation terminée ou rejouée",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "Annulation acceptée, étapes encore en cours",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Booking"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Réservation introuvable, autre propriétaire ou annulation désactivée"
+          },
+          "409": {
+            "description": "État incompatible ou délai d’annulation dépassé"
+          },
+          "410": {
+            "description": "Réservation temporaire expirée"
+          },
+          "401": {
+            "description": "Jeton absent ou invalide"
+          },
+          "403": {
+            "description": "Rôle CUSTOMER requis"
+          }
+        }
+      }
     }
   },
   "components": {
@@ -1029,7 +1145,12 @@
           "eventId",
           "status",
           "confirmedAt",
-          "ticketsIssued"
+          "ticketsIssued",
+          "canCancel",
+          "cancellationStage",
+          "cancellationRefusal",
+          "cancelledAt",
+          "refundAmountMad"
         ],
         "properties": {
           "id": {
@@ -1054,7 +1175,9 @@
               "CONFIRMING",
               "CONFIRMED",
               "EXPIRED",
-              "REJECTED"
+              "REJECTED",
+              "CANCELLING",
+              "CANCELLED"
             ]
           },
           "tierId": {
@@ -1094,6 +1217,38 @@
           },
           "ticketsIssued": {
             "type": "boolean"
+          },
+          "canCancel": {
+            "type": "boolean",
+            "description": "État compatible. Event vérifie le délai lors de la demande."
+          },
+          "cancellationStage": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "REQUESTED",
+              "INVALIDATING",
+              "REFUNDING",
+              "RELEASING",
+              "CANCELLED",
+              "REFUSED",
+              null
+            ]
+          },
+          "cancellationRefusal": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
+          },
+          "refundAmountMad": {
+            "type": "number",
+            "minimum": 0,
+            "nullable": true,
+            "description": "Montant du remboursement simulé enregistré par Payment."
           }
         }
       },
@@ -1348,7 +1503,8 @@
           "status": {
             "type": "string",
             "enum": [
-              "ACTIVE"
+              "ACTIVE",
+              "INVALIDATED"
             ]
           },
           "issuedAt": {
@@ -1378,6 +1534,37 @@
           "venue": {
             "type": "string",
             "nullable": true
+          }
+        }
+      },
+      "CustomerProfile": {
+        "type": "object",
+        "required": [
+          "firstName",
+          "lastName",
+          "email",
+          "emailVerified",
+          "createdAt"
+        ],
+        "properties": {
+          "firstName": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastName": {
+            "type": "string",
+            "nullable": true
+          },
+          "email": {
+            "type": "string",
+            "nullable": true
+          },
+          "emailVerified": {
+            "type": "boolean"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }

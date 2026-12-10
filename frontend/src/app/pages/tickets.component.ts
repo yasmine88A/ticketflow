@@ -28,7 +28,7 @@ import { ApiService, errorMessage, Ticket } from '../core/api.service';
               <div class="booking-main">
                 <span class="eyebrow">RÉSERVATION N° {{ ticket.bookingId }} · PLACE {{ ticket.ordinal }}</span>
                 <h2>{{ ticket.eventName }}</h2>
-                <p>{{ ticket.tierLabel }} · Billet actif</p>
+                <p>{{ ticket.tierLabel }} · {{ ticket.status === 'INVALIDATED' ? 'Billet invalidé' : 'Billet actif' }}</p>
                 @if (ticket.eventStartsAt) { <p>{{ ticket.eventStartsAt | date:'medium' }}</p> }
                 @if (ticket.venue) { <p>{{ ticket.venue }}</p> }
                 <p>Code du billet <code class="ticket-code">{{ ticket.code }}</code></p>

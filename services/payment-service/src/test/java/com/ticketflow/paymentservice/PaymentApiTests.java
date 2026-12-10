@@ -34,6 +34,8 @@ class PaymentApiTests {
     private static final BigDecimal TOTAL = new BigDecimal("25.00");
     @Autowired MockMvc http;
     @Autowired PaymentService payments;
+    @Autowired org.springframework.jdbc.core.simple.JdbcClient sql;
+    @org.springframework.beans.factory.annotation.Value("${TICKETFLOW_PAYMENT_TOKEN}") String paymentToken;
     @MockitoBean BookingClient bookings;
 
     @Test void declinedAndCancelledAttemptsAreIdempotentAndNeverAskForConfirmation() throws Exception {
@@ -109,6 +111,32 @@ class PaymentApiTests {
                 .andExpect(jsonPath("$.path").value("/api/v1/payments/168/simulate"))
                 .andExpect(jsonPath("$.trace").doesNotExist());
         http.perform(get("/error").with(customer("alice"))).andExpect(status().isForbidden());
+    }
+
+    @Test void concurrentRefundsRecordOneFullRefundForTheOriginalPayment() throws Exception {
+        temporary(105);
+        when(bookings.authorize(eq(105L), any(), anyString(), any()))
+                .thenReturn(new BookingClient.Settlement("CONFIRMED", Instant.now()));
+        simulate(105, UUID.randomUUID(), "SUCCESS", "alice").andExpect(status().isCreated());
+        var attempt = payments.history(105, "alice").getFirst().id();
+        var path = "/internal/payments/attempts/" + attempt + "/refunds/105";
+        http.perform(put(path).with(customer("alice"))).andExpect(status().isUnauthorized());
+        var gate = new CountDownLatch(1);
+        try (var pool = Executors.newFixedThreadPool(2)) {
+            java.util.concurrent.Callable<Void> refund = () -> {
+                gate.await();
+                http.perform(put(path).header("X-TicketFlow-Payment-Token", paymentToken))
+                        .andExpect(status().isOk()).andExpect(jsonPath("$.amountMad").value(25));
+                return null;
+            };
+            var first = pool.submit(refund);
+            var second = pool.submit(refund);
+            gate.countDown();
+            first.get(8, TimeUnit.SECONDS);
+            second.get(8, TimeUnit.SECONDS);
+        }
+        assertThat(sql.sql("select count(*) from simulated_refunds where booking_id = 105")
+                .query(Long.class).single()).isEqualTo(1);
     }
 
     private void temporary(long id) {

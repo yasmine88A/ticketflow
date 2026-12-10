@@ -3,7 +3,9 @@
   "enabled": true,
   "displayName": "TicketFlow",
   "sslRequired": "external",
-  "registrationAllowed": false,
+  "registrationAllowed": true,
+  "verifyEmail": false,
+  "passwordPolicy": "length(12)",
   "resetPasswordAllowed": false,
   "rememberMe": false,
   "loginWithEmailAllowed": true,
@@ -14,6 +16,16 @@
   "roles": {
     "realm": [
       {
+        "name": "default-roles-ticketflow",
+        "composite": true,
+        "composites": {
+          "realm": ["CUSTOMER"],
+          "client": {
+            "account": ["view-profile", "manage-account"]
+          }
+        }
+      },
+      {
         "name": "CUSTOMER",
         "description": "Réserver et consulter ses réservations"
       },
@@ -22,6 +34,11 @@
         "description": "Administrer le catalogue et les clients"
       }
     ]
+  },
+  "defaultRole": {
+    "name": "default-roles-ticketflow",
+    "composite": true,
+    "clientRole": false
   },
   "clients": [
     {

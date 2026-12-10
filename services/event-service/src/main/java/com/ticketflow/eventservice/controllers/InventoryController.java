@@ -39,6 +39,21 @@ public class InventoryController {
         return inventory.confirm(operation, paymentId);
     }
 
+    @PutMapping("/{operation}/cancellation")
+    public InventoryService.CancellationDecision cancel(@PathVariable UUID operation, @RequestParam boolean paid,
+            @RequestHeader(value = "X-TicketFlow-Inventory-Token", defaultValue = "") String token) {
+        requireCredential(token);
+        return inventory.authorizeCancellation(operation, paid);
+    }
+
+    @PutMapping("/{operation}/release")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void release(@PathVariable UUID operation,
+            @RequestHeader(value = "X-TicketFlow-Inventory-Token", defaultValue = "") String token) {
+        requireCredential(token);
+        inventory.releaseCancellation(operation);
+    }
+
     private void requireCredential(String token) {
         if (credential.length < 32 || !MessageDigest.isEqual(credential, token.getBytes(StandardCharsets.UTF_8))) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Identité de service requise.");

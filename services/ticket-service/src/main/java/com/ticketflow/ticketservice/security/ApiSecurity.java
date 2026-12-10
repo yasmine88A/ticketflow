@@ -41,7 +41,8 @@ public class ApiSecurity {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/health").permitAll()
-                        .requestMatchers(HttpMethod.PUT, "/internal/tickets/bookings/*").permitAll()
+                        .requestMatchers(HttpMethod.PUT, "/internal/tickets/bookings/*",
+                                "/internal/tickets/bookings/*/invalidation").permitAll()
                         .requestMatchers("/api/v1/me/tickets", "/api/v1/me/tickets/**").hasRole("CUSTOMER")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(converter)))

@@ -3,7 +3,7 @@ server:
 
 spring:
   datasource:
-    url: jdbc:h2:file:${TICKETFLOW_DATA_DIR:./.local-data}/payments;DB_CLOSE_ON_EXIT=FALSE
+    url: jdbc:h2:file:${TICKETFLOW_DATA_DIR:./.local-data}/payments;DB_CLOSE_ON_EXIT=FALSE;WRITE_DELAY=0
     username: sa
     password: ""
   cloud:

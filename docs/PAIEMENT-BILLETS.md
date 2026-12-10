@@ -22,7 +22,7 @@ Le rapprochement se fait par appels OpenFeign bornés, puis par tâches persista
 | GET /api/v1/me/tickets | Jusqu’à 200 billets personnels. Le filtre facultatif `bookingId` permet de retrouver tous les billets d’une réservation. |
 | GET /api/v1/me/tickets/{code} | Détail et statut du billet du propriétaire. HTTP 404 pour un autre compte. |
 
-Le JWT vérifié fixe le sujet utilisé par les services. Le code d’un billet ne contient ni identité ni montant. Le [schéma OpenAPI](openapi.json) décrit les données exposées. La simulation ne traite aucun rappel de prestataire commercial. Le contrôle des billets par un opérateur, l’annulation de la réservation, le remboursement et les notifications relèvent des étapes suivantes.
+Le JWT vérifié fixe le sujet utilisé par les services. Le code d’un billet ne contient ni identité ni montant. Le [schéma OpenAPI](openapi.json) décrit les données exposées. Le propriétaire peut annuler une réservation et déclencher un remboursement simulé selon la [politique de démonstration](DEMONSTRATION.md#politique-dannulation-de-démonstration). Le contrôle des billets par un opérateur, les rappels d’un prestataire et les notifications restent à mettre en place.
 
 ## Recette dans Edge
 

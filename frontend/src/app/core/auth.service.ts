@@ -12,6 +12,7 @@ export class AuthService {
   readonly connected = signal(false);
   readonly subject = signal('');
   readonly isAdmin = signal(false);
+  readonly isCustomer = signal(false);
   readonly name = signal('');
   readonly error = signal('');
   readonly busy = signal(false);
@@ -21,6 +22,7 @@ export class AuthService {
       this.connected.set(false);
       this.subject.set('');
       this.isAdmin.set(false);
+      this.isCustomer.set(false);
       this.name.set('');
     };
     this.keycloak.onAuthSuccess = () => this.sync();
@@ -44,6 +46,7 @@ export class AuthService {
     this.connected.set(!!this.keycloak.authenticated);
     this.subject.set(this.keycloak.subject ?? '');
     this.isAdmin.set(this.connected() && this.keycloak.hasRealmRole('ADMIN'));
+    this.isCustomer.set(this.connected() && this.keycloak.hasRealmRole('CUSTOMER'));
     this.name.set(this.keycloak.tokenParsed?.['given_name'] ?? this.keycloak.tokenParsed?.['preferred_username'] ?? '');
     this.error.set('');
   }
@@ -59,11 +62,23 @@ export class AuthService {
     } catch (error) { this.expired(); throw error; }
   }
   async login(path = '/'): Promise<void> {
+    return this.authenticate(path, false);
+  }
+  async register(path = '/mes-reservations'): Promise<void> {
+    return this.authenticate(path, true);
+  }
+  private async authenticate(path: string, registration: boolean): Promise<void> {
     if (this.busy()) return;
     this.busy.set(true); this.error.set('');
     const safePath = path.startsWith('/') && !path.startsWith('//') ? path : '/';
-    try { await this.keycloak.login({ redirectUri: location.origin + safePath }); }
-    catch { this.error.set('Connexion impossible. Rechargez la page et vérifiez Keycloak.'); this.busy.set(false); }
+    try {
+      const options = { redirectUri: location.origin + safePath };
+      if (registration) await this.keycloak.register(options);
+      else await this.keycloak.login(options);
+    } catch {
+      this.error.set('Redirection impossible. Rechargez la page et vérifiez Keycloak.');
+      this.busy.set(false);
+    }
   }
   async logout(): Promise<void> {
     if (this.busy()) return;

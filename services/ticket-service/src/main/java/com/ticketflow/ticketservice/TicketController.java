@@ -28,11 +28,23 @@ public class TicketController {
     @PutMapping("/internal/tickets/bookings/{bookingId}")
     public Issued issue(@PathVariable long bookingId, @Valid @RequestBody IssueRequest request,
                         @RequestHeader(value = "X-TicketFlow-Ticket-Token", defaultValue = "") String token) {
+        authorize(bookingId, token);
+        return tickets.issue(bookingId, request);
+    }
+
+    @PutMapping("/internal/tickets/bookings/{bookingId}/invalidation")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void invalidate(@PathVariable long bookingId,
+                           @RequestHeader(value = "X-TicketFlow-Ticket-Token", defaultValue = "") String token) {
+        authorize(bookingId, token);
+        tickets.invalidate(bookingId);
+    }
+
+    private void authorize(long bookingId, String token) {
         if (credential.length < 32 || !MessageDigest.isEqual(credential, token.getBytes(StandardCharsets.UTF_8))) {
             throw new ResponseStatusException(HttpStatus.UNAUTHORIZED, "Identité de service requise.");
         }
         if (bookingId < 1) throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Réservation invalide.");
-        return tickets.issue(bookingId, request);
     }
 
     @GetMapping("/api/v1/me/tickets")

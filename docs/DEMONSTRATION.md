@@ -15,6 +15,7 @@ Cette branche part du TP5 (e57523b). Elle relie le catalogue, l’administration
 - Administration avec le rôle ADMIN pour créer, modifier, publier et dépublier les événements. Les routes publiques et la validation OpenFeign de Booking lisent uniquement les événements publiés.
 - Les [réservations temporaires](RESERVATIONS-TEMPORAIRES.md) affichent les catégories, les places disponibles, le total serveur et l’échéance de maintien. Voir aussi la [matrice de conformité](CONFORMITE.md).
 - Les profils de démonstration activent le [paiement simulé et les billets](PAIEMENT-BILLETS.md). Chaque service a sa propre base et la confirmation convertit le blocage en places vendues.
+- L’inscription passe par Keycloak. **Mes réservations** permet d’annuler ses propres réservations sous la politique locale ci-dessous.
 
 Le catalogue affiche les informations de l’événement, son tarif de départ et la disponibilité. Les événements historiques gardent leur visibilité et leur identifiant. Une fiche historique sans tarifs configurés reste visible avec réservation indisponible.
 
@@ -126,6 +127,16 @@ Ces valeurs sont publiques, synthétiques et réservées au poste local. Elles n
 
 L’import du realm a lieu à la création initiale. Keycloak ignore un realm déjà existant lors d’un nouveau démarrage : modifier le JSON ne modifie pas automatiquement les comptes d’un volume déjà initialisé.
 
+Sur un volume local existant, démarrer Keycloak puis appliquer les réglages reproductibles. Le script utilise le compte d’administration du conteneur local, vérifie les rôles par défaut et applique la mise à jour dans le realm en place. Le volume et les comptes sont conservés.
+
+~~~powershell
+Set-Location -LiteralPath 'C:\Users\user\IdeaProjects\ticketflow'
+docker compose -f infra/compose.keycloak.yml up -d --wait
+.\scripts\Update-DemoRealm.ps1
+~~~
+
+La sortie attendue indique `registrationAllowed=True`, `verifyEmail=False` et `passwordPolicy=length(12)`. Dans Angular, ouvrir **Connexion → Créer un compte**, ou utiliser le lien d’inscription dans le formulaire Keycloak. Le nouveau compte reçoit le rôle métier CUSTOMER. Customer Service initialise le profil par le sujet du JWT au retour dans l’application. Un retour ou une connexion répétée conserve la même date de création du profil. L’e-mail doit être unique. Aucun serveur d’envoi ou de capture d’e-mail n’est configuré pour cette démo.
+
 Le fichier infra/keycloak/ticketflow-realm.json est importable et versionné. Pour exporter l’état effectif du realm local, arrêter Keycloak pendant l’export, puis le redémarrer :
 
 ~~~powershell
@@ -158,6 +169,8 @@ Pour intégrer ensuite ces changements au dépôt central Git, reprendre la conf
 | POST /api/v1/bookings | POST /api/bookings | CUSTOMER |
 | GET /api/v1/me/bookings | GET /api/bookings, GET /api/v1/bookings | CUSTOMER, réservations propres |
 | GET /api/v1/bookings/{id} | GET /api/bookings/{id} | CUSTOMER, propriétaire |
+| PUT /api/v1/bookings/{id}/cancellation | Annulation idempotente, selon la politique locale | CUSTOMER, propriétaire |
+| GET, PUT /api/v1/me/profile | Consultation et initialisation du profil par sujet | CUSTOMER |
 | POST /api/v1/payments/{bookingId}/simulate | Profils de démonstration ou de test | CUSTOMER, propriétaire |
 | GET /api/v1/payments/{bookingId}, /api/v1/payments/attempts/{id} | Historique et détail du paiement | CUSTOMER, propriétaire |
 | GET /api/v1/me/tickets, /api/v1/me/tickets/{code} | Liste et état des billets | CUSTOMER, propriétaire |
@@ -198,10 +211,20 @@ Voir [les résultats effectivement exécutés](VALIDATION.md).
 2. Dans une fenêtre Edge InPrivate, connecter `alice`. Rechercher l’atelier, ouvrir la fiche et choisir deux places Standard. Cliquer sur **Réserver**, puis **Confirmer la réservation**. Dans **Mes réservations**, montrer les places bloquées, le total de **120 MAD** et l’échéance, fixée à dix minutes par défaut.
 3. Ouvrir **Paiement · Simulation** et cliquer sur **Simuler une réussite**. Quand **Réservation confirmée** apparaît, ouvrir **Voir les billets**. Montrer les deux codes distincts et actualiser pour vérifier qu’ils restent identiques. Le [scénario Alice/Bob](PAIEMENT-BILLETS.md#recette-dans-edge) détaille les vérifications facultatives de refus, d’expiration et d’isolation.
 
+## Politique d’annulation de démonstration
+
+Cette politique est une hypothèse à faire valider. Le cahier des charges demande des règles configurées. Sur la pile Windows, `ticketflow.cancellation.enabled=true` active les demandes dans Booking. Event applique `ticketflow.cancellation.cutoff-before-start=PT0S`, soit une annulation autorisée jusqu’avant le début de l’événement. Configurer par exemple `PT15M` dans `infra/config-local/event-service.yml` pour avancer cette limite de quinze minutes, puis redémarrer Event.
+
+1. Dans **Mes réservations**, annuler une réservation temporaire non payée. Lire les conséquences et valider dans la boîte de confirmation. Voir la réservation annulée et les places redevenues disponibles.
+2. Réserver de nouveau, simuler une réussite et ouvrir les billets. Revenir dans **Mes réservations** et annuler la réservation entière. Observer l’état **Annulation en cours**, puis **Réservation annulée** et le montant du remboursement simulé. Les anciens codes restent consultables avec le statut **Billet invalidé**.
+3. Pour la reprise, interrompre Ticket Service avant une annulation de vente avec `.\scripts\Set-DemoTicketService.ps1 -Action Stop`, puis le remettre en service avec l’action `Start`. La réservation et le blocage de stock restent en cours jusqu’à la reprise. Un rejeu conserve le résultat et le même montant.
+
+L’API d’annulation agit uniquement sur les réservations du compte. La décision de délai est prise par Event à la réception de la demande. Une confirmation de paiement en cours doit d’abord être rapprochée. Une annulation autorisée reprend même si l’heure de début est ensuite dépassée. La libération d’une vente suit l’invalidation des billets et l’enregistrement du remboursement dans Payment. Le remboursement intégral est simulé dans les profils autorisés de Payment. Le bouton **Annuler la tentative** sur la page de simulation agit sur le paiement, tandis que **Annuler la réservation** change la commande elle-même.
+
 ## Limites de cette étape
 
-- Event, Booking, Payment et Ticket utilisent des bases H2 séparées sur disque avec migrations versionnées. Le déploiement PostgreSQL complet et les migrations Customer restent à qualifier.
-- Le paiement est simulé. L’annulation de la réservation, le remboursement et les rappels d’un prestataire réel restent à réaliser.
+- Customer, Event, Booking, Payment et Ticket utilisent des bases H2 séparées sur disque avec migrations versionnées. Le profil Windows écrit les transactions sans temporisation H2 (`WRITE_DELAY=0`). Le déploiement PostgreSQL complet reste à qualifier.
+- Le paiement et le remboursement sont simulés. La vérification d’e-mail, la fermeture de compte et les rappels d’un prestataire réel restent à réaliser.
 - Après déconnexion, un ancien JWT copié peut rester valide jusqu’à son expiration courte de 5 minutes. Le navigateur supprime ses jetons et termine la session Keycloak ; la révocation immédiate côté API demanderait un mécanisme supplémentaire.
 - Pas de limitation de débit ni d’audit complet de production. Les diagnostics Gateway ne sont pas exposés publiquement.
 - Compose est livré pour Keycloak. Java et Angular tournent sur Windows. L’intégration métier Kafka est une étape distincte.

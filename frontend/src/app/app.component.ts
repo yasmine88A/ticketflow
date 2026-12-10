@@ -1,6 +1,8 @@
-import { Component, inject } from '@angular/core';
+import { Component, effect, inject, signal } from '@angular/core';
 import { RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { AuthService } from './core/auth.service';
+import { ApiService } from './core/api.service';
+import { timeout } from 'rxjs';
 
 @Component({
   selector: 'app-root', imports: [RouterLink, RouterLinkActive, RouterOutlet],
@@ -28,6 +30,10 @@ import { AuthService } from './core/auth.service';
       </div>
     </div></header>
     @if (auth.error()) { <div class="container"><p class="notice notice-error" role="alert">{{ auth.error() }}</p></div> }
+    @if (profileUnavailable()) {
+      <div class="container"><p class="notice notice-error" role="alert">Votre profil est momentanément indisponible.
+        <button class="button button-outline button-small" (click)="retryProfile()">Réessayer</button></p></div>
+    }
     <main id="contenu"><router-outlet /></main>
     <footer class="site-footer"><div class="container footer-inner">
       <a class="brand footer-brand" routerLink="/">Ticket<span>Flow</span><span class="brand-dot">®</span></a>
@@ -35,4 +41,23 @@ import { AuthService } from './core/auth.service';
     </div></footer>
   `
 })
-export class AppComponent { readonly auth = inject(AuthService); }
+export class AppComponent {
+  readonly auth = inject(AuthService);
+  private readonly api = inject(ApiService);
+  private readonly profileAttempt = signal(0);
+  readonly profileUnavailable = signal(false);
+
+  constructor() {
+    effect(onCleanup => {
+      this.profileAttempt();
+      this.profileUnavailable.set(false);
+      if (!this.auth.isCustomer() || !this.auth.subject()) return;
+      const request = this.api.initializeProfile().pipe(timeout(8000)).subscribe({
+        error: () => this.profileUnavailable.set(true)
+      });
+      onCleanup(() => request.unsubscribe());
+    });
+  }
+
+  retryProfile(): void { this.profileAttempt.update(number => number + 1); }
+}

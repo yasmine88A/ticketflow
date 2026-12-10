@@ -440,3 +440,159 @@ test('expiration réelle de la réservation avant paiement, aucun billet', async
     await admin.context.close();
   }
 });
+
+async function fillRegistration(page: Page, username: string, email: string, password: string) {
+  await page.locator('#firstName').fill('Client');
+  await page.locator('#lastName').fill('Recette');
+  await page.locator('#email').fill(email);
+  await page.locator('#username').fill(username);
+  await page.locator('#password').fill(password);
+  await page.locator('#password-confirm').fill(password);
+  await page.locator('input[type="submit"]').click();
+}
+
+test('FR-005 inscription Keycloak, validation, profil unique et accès client', async ({ page, request }) => {
+  test.setTimeout(120000);
+  const username = 'recette-client-' + Date.now();
+  const password = 'Recette-' + randomUUID();
+  const loginPath = '/connexion?retour=%2Fmes-reservations';
+  await page.goto(loginPath);
+  await page.getByRole('button', { name: 'Se connecter avec Keycloak' }).click();
+  await page.locator('#kc-registration a').click();
+  await fillRegistration(page, username, username + '@example.test', 'court');
+  await expect(page.locator('#input-error-password')).toBeVisible();
+  await fillRegistration(page, username, 'alice@example.test', password);
+  await expect(page.locator('#input-error-email')).toBeVisible();
+  await fillRegistration(page, 'alice', username + '@example.test', password);
+  await expect(page.locator('#input-error-username')).toBeVisible();
+
+  await page.goto(loginPath);
+  await page.getByRole('button', { name: 'Créer un compte' }).click();
+  await expect(page).toHaveURL(/localhost:8180/);
+  const authorization = new URL(page.url());
+  expect(authorization.searchParams.get('response_type')).toBe('code');
+  expect(authorization.searchParams.get('code_challenge_method')).toBe('S256');
+  const createdProfile = page.waitForResponse(res => res.url().endsWith('/api/v1/me/profile') && res.request().method() === 'PUT');
+  await fillRegistration(page, username, username + '@example.test', password);
+  await expect(page).toHaveURL(/localhost:4200\/mes-reservations$/);
+  const profileResponse = await createdProfile;
+  expect(profileResponse.status()).toBe(200);
+  const profile = await profileResponse.json();
+  expect(profile.emailVerified).toBe(false);
+  expect(profile.firstName).toBe('Client');
+  const headers = { Authorization: profileResponse.request().headers()['authorization'] };
+  const claims = JSON.parse(Buffer.from(headers.Authorization.split('.')[1], 'base64url').toString());
+  expect(claims.realm_access.roles).toContain('CUSTOMER');
+  expect(claims.realm_access.roles).not.toContain('ADMIN');
+  await expect(page.getByRole('link', { name: 'Administration', exact: true })).toHaveCount(0);
+  for (const endpoint of [gateway, 'http://localhost:8082']) {
+    expect((await request.get(endpoint + '/api/v1/admin/events', { headers })).status()).toBe(403);
+  }
+  await page.getByRole('button', { name: /Déconnexion/ }).click();
+  await expect(page).toHaveURL('http://localhost:4200/');
+  await page.goto(loginPath);
+  const restored = page.waitForResponse(res => res.url().endsWith('/api/v1/me/profile') && res.request().method() === 'PUT');
+  await login(page, username, password);
+  await expect(page).toHaveURL(/mes-reservations$/);
+  const response = await restored;
+  expect(response.status()).toBe(200);
+  expect((await response.json()).createdAt).toBe(profile.createdAt);
+});
+
+async function requestCancellation(page: Page, bookingId: number) {
+  await page.goto('http://localhost:4200/mes-reservations');
+  const row = page.locator('.booking-row').filter({
+    has: page.getByText('RÉSERVATION N° ' + bookingId, { exact: true })
+  });
+  await row.getByRole('button', { name: 'Annuler la réservation' }).click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  const accepted = page.waitForResponse(res =>
+    res.url().endsWith('/api/v1/bookings/' + bookingId + '/cancellation') && res.request().method() === 'PUT');
+  await page.getByRole('button', { name: 'Confirmer l’annulation' }).click();
+  return { response: await accepted, row };
+}
+
+test('FR-012 annulation non payée et payée, isolation, reprise et restitution', async ({ request, browser }) => {
+  test.setTimeout(270000);
+  const admin = await demoSession(browser, 'catalogue-admin', '/administration', '/api/v1/admin/events');
+  const alice = await demoSession(browser, 'alice', '/mes-reservations', '/api/v1/me/bookings');
+  const bob = await demoSession(browser, 'bob', '/mes-reservations', '/api/v1/me/bookings');
+  try {
+    const event = await publishedEvent(request, admin.headers, new Date(Date.now() + 86_400_000), 60);
+    const withheld = await openCheckout(alice.page, event.id, 2);
+    const cancellationPath = (id: number) => '/api/v1/bookings/' + id + '/cancellation';
+    for (const other of [bob, admin]) {
+      for (const base of [gateway, 'http://localhost:8083']) {
+        expect((await request.put(base + cancellationPath(withheld.id), { headers: other.headers })).status()).toBe(404);
+      }
+    }
+    const available = async () => (await (await request.get(gateway + '/api/v1/events/' + event.id)).json()).tiers[0].available;
+    expect(await available()).toBe(0);
+    const cancelledHold = await requestCancellation(alice.page, withheld.id);
+    expect(cancelledHold.response.status()).toBe(202);
+    await expect(cancelledHold.row.getByText('Réservation annulée', { exact: true })).toBeVisible();
+    expect(await available()).toBe(2);
+    expect((await request.put(gateway + cancellationPath(withheld.id), { headers: alice.headers })).status()).toBe(200);
+    const latePayment = await request.post(gateway + '/api/v1/payments/' + withheld.id + '/simulate', {
+      headers: { ...alice.headers, 'Idempotency-Key': randomUUID() }, data: { scenario: 'SUCCESS' }
+    });
+    expect(latePayment.status()).toBe(409);
+    expect(await available()).toBe(2);
+
+    const paid = await openCheckout(alice.page, event.id, 2);
+    await alice.page.getByRole('button', { name: 'Simuler une réussite' }).click();
+    await alice.page.getByRole('link', { name: 'Voir les billets' }).click();
+    await expect(alice.page.locator('.ticket-code')).toHaveCount(2);
+    const original = await alice.page.locator('.ticket-code').allTextContents();
+    ticketProcess('Stop');
+    try {
+      const cancellation = await requestCancellation(alice.page, paid.id);
+      expect(cancellation.response.status()).toBe(202);
+      await expect(cancellation.row.getByText('Annulation en cours', { exact: true })).toBeVisible();
+      await expect(cancellation.row.getByText('Invalidation des billets en cours.')).toBeVisible();
+      expect(await available()).toBe(0);
+    } finally { ticketProcess('Start'); }
+
+    const paidRow = alice.page.locator('.booking-row').filter({
+      has: alice.page.getByText('RÉSERVATION N° ' + paid.id, { exact: true })
+    });
+    await expect(paidRow.getByText('Réservation annulée', { exact: true })).toBeVisible({ timeout: 50000 });
+    await expect(paidRow.getByText(/Remboursement simulé.*120.*MAD/)).toBeVisible();
+    expect(await available()).toBe(2);
+    const replay = await request.put(gateway + cancellationPath(paid.id), { headers: alice.headers });
+    expect(replay.status()).toBe(200);
+    expect((await replay.json()).refundAmountMad).toBe(120);
+    await alice.page.reload();
+    await paidRow.getByRole('link', { name: 'Voir les billets' }).click();
+    await expect(alice.page.getByText(/Billet invalidé/)).toHaveCount(2);
+    expect(await alice.page.locator('.ticket-code').allTextContents()).toEqual(original);
+    expect(await available()).toBe(2);
+  } finally {
+    await bob.context.close();
+    await alice.context.close();
+    await admin.context.close();
+  }
+});
+
+test('FR-012 billet et vente conservés si l’événement a commencé', async ({ request, browser }) => {
+  test.setTimeout(165000);
+  const admin = await demoSession(browser, 'catalogue-admin', '/administration', '/api/v1/admin/events');
+  const alice = await demoSession(browser, 'alice', '/mes-reservations', '/api/v1/me/bookings');
+  try {
+    const starts = Date.now() + 48000;
+    const event = await publishedEvent(request, admin.headers, new Date(starts));
+    const booking = await openCheckout(alice.page, event.id, 1);
+    await alice.page.getByRole('button', { name: 'Simuler une réussite' }).click();
+    await expect(alice.page.getByRole('link', { name: 'Voir les billets' })).toBeVisible();
+    await expect.poll(() => Date.now() >= starts, { timeout: 65000 }).toBe(true);
+    const denied = await requestCancellation(alice.page, booking.id);
+    expect(denied.response.status()).toBe(409);
+    await expect(alice.page.getByRole('alert')).toContainText('délai d’annulation');
+    await expect(denied.row.getByText('Réservation confirmée', { exact: true })).toBeVisible();
+    await denied.row.getByRole('link', { name: 'Voir les billets' }).click();
+    await expect(alice.page.getByText(/Billet actif/)).toBeVisible();
+  } finally {
+    await alice.context.close();
+    await admin.context.close();
+  }
+});

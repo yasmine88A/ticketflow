@@ -44,7 +44,7 @@ export interface Booking {
   id: number;
   eventId: number;
   eventName: string | null;
-  status: 'HISTORICAL' | 'PENDING' | 'TEMPORARY' | 'CONFIRMING' | 'CONFIRMED' | 'EXPIRED' | 'REJECTED';
+  status: 'HISTORICAL' | 'PENDING' | 'TEMPORARY' | 'CONFIRMING' | 'CONFIRMED' | 'EXPIRED' | 'REJECTED' | 'CANCELLING' | 'CANCELLED';
   tierLabel: string | null;
   quantity: number | null;
   unitPriceMad: number | null;
@@ -53,6 +53,11 @@ export interface Booking {
   rejectionCode: string | null;
   confirmedAt: string | null;
   ticketsIssued: boolean;
+  canCancel: boolean;
+  cancellationStage: 'REQUESTED' | 'INVALIDATING' | 'REFUNDING' | 'RELEASING' | 'CANCELLED' | 'REFUSED' | null;
+  cancellationRefusal: string | null;
+  cancelledAt: string | null;
+  refundAmountMad: number | null;
 }
 export type SimulationScenario = 'SUCCESS' | 'FAILURE' | 'CANCELLED';
 export interface PaymentAttempt {
@@ -66,7 +71,7 @@ export interface Ticket {
   code: string;
   bookingId: number;
   ordinal: number;
-  status: 'ACTIVE';
+  status: 'ACTIVE' | 'INVALIDATED';
   issuedAt: string;
   eventId: number;
   eventName: string;
@@ -87,6 +92,8 @@ export const bookingStatus: Record<Booking['status'], string> = {
   TEMPORARY: 'Places bloquées temporairement',
   CONFIRMING: 'Confirmation en cours',
   CONFIRMED: 'Réservation confirmée',
+  CANCELLING: 'Annulation en cours',
+  CANCELLED: 'Réservation annulée',
   EXPIRED: 'Réservation expirée',
   REJECTED: 'Demande refusée'
 };
@@ -110,7 +117,9 @@ export class ApiService {
     return this.http.post<Booking>('/api/v1/bookings', input, { headers: { 'Idempotency-Key': key } });
   }
   mine() { return this.http.get<Booking[]>('/api/v1/me/bookings'); }
+  initializeProfile() { return this.http.put('/api/v1/me/profile', null); }
   booking(id: number) { return this.http.get<Booking>('/api/v1/bookings/' + id); }
+  cancelBooking(id: number) { return this.http.put<Booking>('/api/v1/bookings/' + id + '/cancellation', null); }
   simulation() { return this.http.get<{ enabled: boolean }>('/api/v1/payments/simulation'); }
   payments(bookingId: number) { return this.http.get<PaymentAttempt[]>('/api/v1/payments/' + bookingId); }
   simulate(bookingId: number, scenario: SimulationScenario, key: string) {
