@@ -11,6 +11,7 @@ import com.ticketflow.eventservice.repositories.EventRepository;
 import org.flywaydb.core.Flyway;
 import java.sql.DriverManager;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
+import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
@@ -56,6 +57,43 @@ class EventApiTests {
                     .contentType("application/json").content("{\"name\":\"Démo admin\"}"))
                     .andExpect(status().isCreated());
         }
+    }
+
+    @Test
+    @Transactional
+    void catalogueSortsByCreationBeforePaginatingWithOrWithoutSearch() throws Exception {
+        long oldest = createCatalogueDraft("Tri de création — Premier", "2027-10-20T18:30:00+01:00");
+        long middle = createCatalogueDraft("Tri de création — Deuxième", "2027-08-20T18:30:00+01:00");
+        long recent = createCatalogueDraft("Tri de création — Troisième", "2027-07-20T18:30:00+01:00");
+        long unrelated = createCatalogueDraft("Événement hors recherche", "2027-09-20T18:30:00+01:00");
+        long draft = createCatalogueDraft("Tri de création — Nouvel événement", "2027-06-20T18:30:00+01:00");
+
+        for (long id : new long[]{recent, middle, oldest, unrelated}) {
+            mvc.perform(post(ADMIN + "/" + id + "/publish").with(admin())).andExpect(status().isOk());
+        }
+        String catalogue = "/api/v1/events";
+        String query = "tri de création";
+        mvc.perform(get(catalogue + "/" + draft)).andExpect(status().isNotFound());
+        mvc.perform(get(catalogue).param("size", "2")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(unrelated)).andExpect(jsonPath("$[1].id").value(recent));
+        mvc.perform(get(catalogue).param("size", "2").param("page", "1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(middle)).andExpect(jsonPath("$[1].id").value(oldest));
+        mvc.perform(get(catalogue).param("q", query).param("size", "2")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(recent)).andExpect(jsonPath("$[1].id").value(middle));
+        mvc.perform(get(catalogue).param("q", query).param("size", "2").param("page", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(oldest));
+
+        mvc.perform(post(ADMIN + "/" + draft + "/publish").with(admin())).andExpect(status().isOk());
+        mvc.perform(get(catalogue).param("size", "2")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(draft)).andExpect(jsonPath("$[1].id").value(unrelated));
+        mvc.perform(get(catalogue).param("size", "2").param("page", "1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(recent)).andExpect(jsonPath("$[1].id").value(middle));
+        mvc.perform(get(catalogue).param("q", query).param("size", "2")).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].id").value(draft)).andExpect(jsonPath("$[1].id").value(recent));
+        mvc.perform(get(catalogue).param("q", query).param("size", "2").param("page", "1"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].id").value(middle)).andExpect(jsonPath("$[1].id").value(oldest));
     }
 
     @Test void adminLifecycleFiltersDraftsBeforePaginationAndPublicDetail() throws Exception {
@@ -154,5 +192,14 @@ class EventApiTests {
 
     private RequestPostProcessor admin() {
         return jwt().authorities(new SimpleGrantedAuthority("ROLE_ADMIN"));
+    }
+
+    private long createCatalogueDraft(String name, String startsAt) throws Exception {
+        var response = mvc.perform(post(ADMIN).with(admin()).contentType("application/json")
+                        .content(DETAILS.replace("Festival TicketFlow", name)
+                                .replace("2027-06-20T18:30:00+01:00", startsAt)))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.status").value("DRAFT")).andReturn();
+        return tools.jackson.databind.json.JsonMapper.builder().build()
+                .readTree(response.getResponse().getContentAsString()).path("event").path("id").asLong();
     }
 }

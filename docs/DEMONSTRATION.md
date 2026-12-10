@@ -184,7 +184,7 @@ Une migration locale renseigne le statut publié sur les événements présents 
 
 Après dépublication, une fiche publique ou une nouvelle tentative de réservation renvoie HTTP 404. Les blocages déjà accordés gardent leur échéance, y compris lorsque Booking récupère leur résultat après une panne. La modification du brouillon reste bloquée tant que l’événement possède des places temporairement retenues ou vendues.
 
-La liste des événements renvoie un tableau, avec page à partir de zéro, taille entre 1 et 100, tri fixe par ID et recherche limitée à 100 caractères. Les erreurs utilisent 400, 401, 403, 404 et 503, plus 502 pour une réponse Event Service incohérente. Angular traduit ces statuts en messages français.
+La liste des événements publiés suit l’ordre de création, du plus récent au plus ancien, y compris avec une recherche. Le backend applique ce tri avant la pagination, à partir des identifiants attribués à la création. La date de l’événement n’intervient pas dans l’ordre. Les pages commencent à zéro, leur taille est comprise entre 1 et 100 et la recherche est limitée à 100 caractères. Les erreurs utilisent 400, 401, 403, 404 et 503, plus 502 pour une réponse Event Service incohérente. Angular traduit ces statuts en messages français.
 
 La consultation TP de toutes les réservations devient volontairement une consultation des seules réservations du compte. Aucun endpoint global d’administration des réservations n’a été ajouté.
 

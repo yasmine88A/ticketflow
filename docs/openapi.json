@@ -48,7 +48,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Tableau trié par identifiant",
+            "description": "Événements publiés triés du plus récemment créé au plus ancien avant la pagination, avec ou sans recherche.",
             "content": {
               "application/json": {
                 "schema": {

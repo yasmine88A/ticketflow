@@ -36,7 +36,7 @@ public class EventService {
                     "Recherche limitée à 100 caractères");
         }
         return repository.findByNameContainingIgnoreCaseAndStatus(q.trim(), EventStatus.PUBLISHED,
-                pagination(page, size, Sort.by("id"))).getContent();
+                pagination(page, size, Sort.by("id").descending())).getContent();
     }
 
     public Event get(Long id) {
