@@ -139,6 +139,29 @@ class PaymentApiTests {
                 .query(Long.class).single()).isEqualTo(1);
     }
 
+    @Test void reportingUsesThePaymentLedgerAndReturnsOnlyTotals() throws Exception {
+        temporary(106);
+        temporary(107);
+        temporary(108);
+        when(bookings.authorize(eq(106L), any(), anyString(), any()))
+                .thenReturn(new BookingClient.Settlement("CONFIRMED", Instant.now()));
+        when(bookings.authorize(eq(108L), any(), anyString(), any()))
+                .thenReturn(new BookingClient.Settlement("CONFIRMED", Instant.now()));
+        simulate(106, UUID.randomUUID(), "SUCCESS", "alice").andExpect(status().isCreated());
+        simulate(107, UUID.randomUUID(), "FAILURE", "alice").andExpect(status().isCreated());
+        simulate(108, UUID.randomUUID(), "SUCCESS", "alice").andExpect(status().isCreated());
+        var attempt = payments.history(106, "alice").getFirst().id();
+        http.perform(put("/internal/payments/attempts/" + attempt + "/refunds/106")
+                .header("X-TicketFlow-Payment-Token", paymentToken)).andExpect(status().isOk());
+        String path = "/internal/payments/summary";
+        http.perform(post(path).with(customer("alice")).contentType(MediaType.APPLICATION_JSON).content("[106]"))
+                .andExpect(status().isUnauthorized());
+        http.perform(post(path).header("X-TicketFlow-Payment-Token", paymentToken)
+                .contentType(MediaType.APPLICATION_JSON).content("[106,106,107]"))
+                .andExpect(status().isOk()).andExpect(content().json("{\"grossMad\":25,\"refundedMad\":25}",
+                        org.springframework.test.json.JsonCompareMode.STRICT));
+    }
+
     private void temporary(long id) {
         when(bookings.quote(eq(id), eq("alice"), anyString()))
                 .thenReturn(new BookingClient.Quote("TEMPORARY", TOTAL, Instant.now().plusSeconds(60)));

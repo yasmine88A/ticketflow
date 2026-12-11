@@ -1,4 +1,4 @@
-import { Injectable, inject, signal } from '@angular/core';
+import { Injectable, computed, inject, signal } from '@angular/core';
 import { CanActivateFn, Router } from '@angular/router';
 import { HttpInterceptorFn } from '@angular/common/http';
 import { from, switchMap } from 'rxjs';
@@ -12,6 +12,8 @@ export class AuthService {
   readonly connected = signal(false);
   readonly subject = signal('');
   readonly isAdmin = signal(false);
+  private readonly isEventManager = signal(false);
+  readonly canManageEvents = computed(() => this.isAdmin() || this.isEventManager());
   readonly isCustomer = signal(false);
   readonly name = signal('');
   readonly error = signal('');
@@ -22,6 +24,7 @@ export class AuthService {
       this.connected.set(false);
       this.subject.set('');
       this.isAdmin.set(false);
+      this.isEventManager.set(false);
       this.isCustomer.set(false);
       this.name.set('');
     };
@@ -46,6 +49,7 @@ export class AuthService {
     this.connected.set(!!this.keycloak.authenticated);
     this.subject.set(this.keycloak.subject ?? '');
     this.isAdmin.set(this.connected() && this.keycloak.hasRealmRole('ADMIN'));
+    this.isEventManager.set(this.connected() && this.keycloak.hasRealmRole('EVENT_MANAGER'));
     this.isCustomer.set(this.connected() && this.keycloak.hasRealmRole('CUSTOMER'));
     this.name.set(this.keycloak.tokenParsed?.['given_name'] ?? this.keycloak.tokenParsed?.['preferred_username'] ?? '');
     this.error.set('');
@@ -100,6 +104,15 @@ export const adminGuard: CanActivateFn = (_route, state) => {
     return router.createUrlTree(['/connexion'], { queryParams: { retour: state.url } });
   }
   return auth.isAdmin() || router.createUrlTree(['/acces-refuse']);
+};
+
+export const managementGuard: CanActivateFn = (_route, state) => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  if (!auth.connected()) {
+    return router.createUrlTree(['/connexion'], { queryParams: { retour: state.url } });
+  }
+  return auth.canManageEvents() || router.createUrlTree(['/acces-refuse']);
 };
 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {

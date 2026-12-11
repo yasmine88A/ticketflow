@@ -1,3 +1,28 @@
+.event-report-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: 1rem;
+  margin: 1.5rem 0;
+}
+
+.event-report-grid section {
+  padding: 1.25rem;
+  border: 1px solid var(--line);
+}
+
+.event-report-grid dl > div {
+  display: flex;
+  justify-content: space-between;
+  gap: .75rem;
+  padding: .35rem 0;
+}
+
+.event-report-grid dd {
+  margin: 0;
+  text-align: right;
+  font-weight: 700;
+}
+
 .admin-page {
   max-width: 1040px;
 }

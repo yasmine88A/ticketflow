@@ -6,6 +6,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.test.web.servlet.MockMvc;
 import com.ticketflow.eventservice.entities.Event;
+import com.ticketflow.eventservice.clients.BookingReportClient;
 import com.ticketflow.eventservice.entities.EventStatus;
 import com.ticketflow.eventservice.repositories.EventRepository;
 import org.flywaydb.core.Flyway;
@@ -13,6 +14,11 @@ import java.sql.DriverManager;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.List;
+import java.util.Map;
+import java.math.BigDecimal;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import static org.mockito.ArgumentMatchers.*;
+import static org.mockito.Mockito.*;
 import static org.springframework.security.test.web.servlet.request.SecurityMockMvcRequestPostProcessors.jwt;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
@@ -30,6 +36,7 @@ class EventApiTests {
 
     @Autowired MockMvc mvc;
     @Autowired EventRepository repository;
+    @MockitoBean BookingReportClient reports;
 
     @Test void catalogueAndDetailsArePublicWithLegacyCompatibility() throws Exception {
         var event = new Event("Démo — Concert");
@@ -145,6 +152,44 @@ class EventApiTests {
             mvc.perform(operation.with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"))))
                     .andExpect(status().isForbidden());
         }
+    }
+
+    @Test
+    @Transactional
+    void summaryAndPaginationRespectManagerAssignmentsWithoutReturningPersonalData() throws Exception {
+        long assigned = createCatalogueDraft("Synthèse affectée", "2028-06-20T18:30:00+01:00");
+        long outside = createCatalogueDraft("Synthèse hors périmètre", "2028-06-21T18:30:00+01:00");
+        String summary = ADMIN + "/" + assigned + "/summary";
+        var manager = jwt().jwt(token -> token.subject("manager-1")).authorities(new SimpleGrantedAuthority("ROLE_EVENT_MANAGER"));
+        var otherManager = jwt().jwt(token -> token.subject("manager-2")).authorities(new SimpleGrantedAuthority("ROLE_EVENT_MANAGER"));
+        mvc.perform(get(summary)).andExpect(status().isUnauthorized());
+        mvc.perform(get(summary).with(jwt().authorities(new SimpleGrantedAuthority("ROLE_CUSTOMER"))))
+                .andExpect(status().isForbidden());
+        mvc.perform(get(summary).with(manager)).andExpect(status().isNotFound());
+        mvc.perform(put(ADMIN + "/" + assigned + "/manager").with(manager).contentType("application/json")
+                .content("{\"managerSubject\":\"manager-1\"}")).andExpect(status().isForbidden());
+        mvc.perform(put(ADMIN + "/" + assigned + "/manager").with(admin()).contentType("application/json")
+                .content("{\"managerSubject\":\"manager-1\"}")).andExpect(status().isNoContent());
+
+        mvc.perform(get(ADMIN).with(manager).param("size", "1")).andExpect(status().isOk())
+                .andExpect(jsonPath("$.items.length()").value(1)).andExpect(jsonPath("$.items[0].event.id").value(assigned))
+                .andExpect(jsonPath("$.hasNext").value(false));
+        mvc.perform(get(ADMIN + "/" + outside + "/summary").with(manager)).andExpect(status().isNotFound());
+        mvc.perform(get(summary).with(otherManager)).andExpect(status().isNotFound());
+        mvc.perform(get(ADMIN + "/" + assigned).with(manager)).andExpect(status().isForbidden());
+        verifyNoInteractions(reports);
+
+        var sold = new BigDecimal("60.00");
+        when(reports.summary(eq(assigned), anyString(), anyString()))
+                .thenReturn(new BookingReportClient.Report(Map.of("CANCELLED", 1L), sold, sold), null);
+        mvc.perform(get(summary).with(manager)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.inventory.capacity").value(160))
+                .andExpect(jsonPath("$.inventory.available").value(0))
+                .andExpect(jsonPath("$.reservationsByStatus.CANCELLED").value(1))
+                .andExpect(jsonPath("$.grossMad").value(60)).andExpect(jsonPath("$.refundedMad").value(60))
+                .andExpect(jsonPath("$.netMad").value(0)).andExpect(jsonPath("$.calculatedAt").isString())
+                .andExpect(jsonPath("$.managerSubject").doesNotExist()).andExpect(jsonPath("$.email").doesNotExist());
+        mvc.perform(get(summary).with(manager)).andExpect(status().isServiceUnavailable());
     }
 
     @Test void validatesPricingAndCapacityAndRequiresCompleteDraftForPublication() throws Exception {

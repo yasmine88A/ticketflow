@@ -13,6 +13,8 @@ import java.util.Optional;
 public interface EventRepository extends JpaRepository<Event, Long> {
     Page<Event> findByNameContainingIgnoreCaseAndStatus(String name, EventStatus status, Pageable pageable);
     Optional<Event> findByIdAndStatus(Long id, EventStatus status);
+    Page<Event> findByManagerSubject(String subject, Pageable pageable);
+    Optional<Event> findByIdAndManagerSubject(Long id, String subject);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from Event e where e.id = :id")

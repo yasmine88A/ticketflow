@@ -230,3 +230,19 @@ L’API d’annulation agit uniquement sur les réservations du compte. La déci
 - Compose est livré pour Keycloak. Java et Angular tournent sur Windows. L’intégration métier Kafka est une étape distincte.
 
 Références : [Keycloak JS](https://www.keycloak.org/securing-apps/javascript-adapter), [import/export du realm](https://www.keycloak.org/server/importExport), [compatibilité Angular](https://angular.dev/reference/versions), [JWT Spring Security](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html).
+
+## Ouvrir la synthèse d’un événement
+
+Dans Brave, connectez-vous avec `catalogue-admin`, puis ouvrez **Administration → Voir la synthèse** sur la ligne de l’événement. L’adresse directe est `http://localhost:4200/administration/<id>/synthese`. Le bouton **Actualiser** recalcule la synthèse côté serveur.
+
+Le rôle `EVENT_MANAGER` donne un accès en lecture à **Gestion des événements**. Pour un compte existant de démonstration, ouvrez PowerShell à la racine du dépôt et attribuez-lui ce rôle par un choix explicite.
+
+~~~powershell
+.\scripts\Update-DemoRealm.ps1 -ManagerUsername 'identifiant-du-compte'
+~~~
+
+Le script affiche le `ManagerSubject` du compte. Dans la synthèse de l’événement, l’administrateur saisit cet identifiant sous **Périmètre de gestion** puis clique sur **Enregistrer l’affectation**. Chaque événement peut avoir un gestionnaire affecté. Après une modification du rôle Keycloak, reconnectez le gestionnaire. Le rôle seul ne donne accès à aucun événement. Un lien direct hors périmètre reçoit HTTP 404. Les clients sans ce rôle reçoivent HTTP 403.
+
+Pour la recette, créez un événement futur de deux places **Standard** à **60 MAD**. La synthèse initiale indique deux places disponibles et des ventes à zéro. Réservez une place avec un compte client, simulez un paiement réussi, puis annulez la réservation. Après le statut **Réservation annulée**, actualisez la synthèse. Elle affiche deux places disponibles, une réservation annulée, **60 MAD** de ventes brutes, **60 MAD** de remboursements et **0 MAD** net.
+
+Les places disponibles suivent les catégories effectivement ouvertes à la vente. Les places bloquées comptent les retenues non expirées et les places confirmées comptent les ventes dont le stock n’a pas encore été libéré. Les remboursements proviennent du registre Payment et restent visibles avec les ventes brutes correspondantes. L’heure affichée sert de référence au calcul. Les lectures sont réalisées auprès de services distincts et peuvent refléter un paiement ou une annulation en cours. Si une source requise est indisponible, l’API renvoie HTTP 503.

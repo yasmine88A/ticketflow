@@ -32,6 +32,10 @@
       {
         "name": "ADMIN",
         "description": "Administrer le catalogue et les clients"
+      },
+      {
+        "name": "EVENT_MANAGER",
+        "description": "Consulter les synthèses des événements affectés"
       }
     ]
   },

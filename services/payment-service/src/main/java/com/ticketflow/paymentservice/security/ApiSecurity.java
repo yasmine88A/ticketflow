@@ -44,6 +44,7 @@ public class ApiSecurity {
                         // Preserve the original status of container error dispatches.
                         .dispatcherTypeMatchers(DispatcherType.ERROR).permitAll()
                         .requestMatchers("/actuator/health").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/internal/payments/summary").permitAll()
                         .requestMatchers(HttpMethod.PUT, "/internal/payments/attempts/*/refunds/*").permitAll()
                         .requestMatchers("/api/v1/payments", "/api/v1/payments/**").hasRole("CUSTOMER")
                         .anyRequest().denyAll())

@@ -330,7 +330,8 @@
     },
     "/api/v1/admin/events": {
       "get": {
-        "summary": "Lister publications et brouillons (ADMIN)",
+        "summary": "Lister les événements administrés ou affectés au gestionnaire",
+        "description": "ADMIN voit tous les événements. EVENT_MANAGER voit uniquement les événements affectés au sujet vérifié de son jeton.",
         "security": [
           {
             "bearerAuth": []
@@ -376,7 +377,7 @@
             "description": "Jeton absent ou invalide"
           },
           "403": {
-            "description": "Rôle ADMIN requis"
+            "description": "Rôle ADMIN ou EVENT_MANAGER requis"
           }
         }
       },
@@ -591,6 +592,50 @@
           "404": {
             "description": "Événement introuvable"
           }
+        }
+      }
+    },
+    "/api/v1/admin/events/{id}/summary": {
+      "get": {
+        "summary": "Consulter la synthèse horodatée d’un événement",
+        "description": "ADMIN ou EVENT_MANAGER affecté à cet événement. Les chiffres sont calculés auprès des services sources et la réponse contient uniquement des agrégats métier et le contexte de l’événement.",
+        "security": [{"bearerAuth": []}],
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer", "format": "int64"}}],
+        "responses": {
+          "200": {
+            "description": "Synthèse de l’événement",
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/EventSummary"}}}
+          },
+          "401": {"description": "Jeton absent ou invalide"},
+          "403": {"description": "Rôle ADMIN ou EVENT_MANAGER requis"},
+          "404": {"description": "Événement introuvable ou hors périmètre"},
+          "503": {"description": "Source de données temporairement indisponible"}
+        }
+      }
+    },
+    "/api/v1/admin/events/{id}/manager": {
+      "put": {
+        "summary": "Affecter ou retirer le gestionnaire d’un événement",
+        "description": "Réservé à ADMIN. Le sujet doit correspondre au compte titulaire d’EVENT_MANAGER pour que ce compte puisse lire la synthèse.",
+        "security": [{"bearerAuth": []}],
+        "parameters": [{"name": "id", "in": "path", "required": true, "schema": {"type": "integer", "format": "int64"}}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {"managerSubject": {"type": "string", "maxLength": 255, "nullable": true}}
+              }
+            }
+          }
+        },
+        "responses": {
+          "204": {"description": "Affectation enregistrée. Un sujet vide ou nul la retire."},
+          "400": {"description": "Demande invalide"},
+          "401": {"description": "Jeton absent ou invalide"},
+          "403": {"description": "Rôle ADMIN requis"},
+          "404": {"description": "Événement introuvable"}
         }
       }
     },
@@ -1322,6 +1367,34 @@
               "CLOSED"
             ]
           }
+        }
+      },
+      "EventSummary": {
+        "type": "object",
+        "required": ["eventId", "eventName", "calculatedAt", "inventory", "reservationsByStatus", "grossMad", "refundedMad", "netMad"],
+        "properties": {
+          "eventId": {"type": "integer", "format": "int64"},
+          "eventName": {"type": "string"},
+          "calculatedAt": {"type": "string", "format": "date-time"},
+          "inventory": {
+            "type": "object",
+            "required": ["capacity", "available", "blocked", "confirmed"],
+            "properties": {
+              "capacity": {"type": "integer", "nullable": true},
+              "available": {"type": "integer", "format": "int64", "minimum": 0},
+              "blocked": {"type": "integer", "format": "int64", "minimum": 0},
+              "confirmed": {"type": "integer", "format": "int64", "minimum": 0}
+            }
+          },
+          "reservationsByStatus": {
+            "type": "object",
+            "description": "Nombre d’entrées par statut observé. Une clé absente vaut zéro.",
+            "additionalProperties": {"type": "integer", "format": "int64", "minimum": 0}
+          },
+          "grossMad": {"type": "number"},
+          "refundedMad": {"type": "number"},
+          "netMad": {"type": "number"},
+          "managerSubject": {"type": "string", "description": "Sujet du gestionnaire affecté, retourné uniquement à ADMIN."}
         }
       },
       "AdminEventPage": {

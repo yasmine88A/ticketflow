@@ -115,6 +115,22 @@ public class InventoryService {
                 """).param("event", event).param("now", atUtc(now)).query(Long.class).single();
     }
 
+    public Stock summary(Event event, Instant now) {
+        var quantities = sql.sql("""
+                select coalesce(sum(case when confirmed_at is null then quantity else 0 end),0) as blocked,
+                       coalesce(sum(case when confirmed_at is not null then quantity else 0 end),0) as confirmed
+                from inventory_holds
+                where event_id = :event and outcome = 'HELD' and released_at is null
+                    and (confirmed_at is not null or expires_at > :now)
+                """).param("event", event.getId()).param("now", atUtc(now))
+                .query((rs, row) -> new ActiveStock(rs.getLong("blocked"), rs.getLong("confirmed"))).single();
+        long available = offers(event, now).stream().mapToLong(TicketOffer::available).sum();
+        return new Stock(event.getCapacity(), available, quantities.blocked(), quantities.confirmed());
+    }
+
+    private record ActiveStock(long blocked, long confirmed) {}
+    public record Stock(Integer capacity, long available, long blocked, long confirmed) {}
+
     @Transactional
     public Confirmation confirm(UUID operation, UUID paymentId) {
         var eventId = eventFor(operation);

@@ -25,17 +25,20 @@ public record BookingResponse(Long id, Long eventId, String eventName, String st
     }
 
     public static String statusOf(Booking booking, Instant now) {
-        var stage = booking.getCancellationState();
+        return statusOf(booking.getCancellationState(), booking.getCheckoutState(), booking.getOutcome(),
+                booking.getExpiresAt() != null && booking.getExpiresAt().isAfter(now));
+    }
+
+    public static String statusOf(CancellationState stage, CheckoutState checkout, Outcome outcome, boolean holdActive) {
         if (stage == CancellationState.CANCELLED) return "CANCELLED";
         if (stage != null && stage.inProgress()) return "CANCELLING";
-        String status = "HISTORICAL";
-        if (booking.getOutcome() == Outcome.PENDING) status = "PENDING";
-        if (booking.getOutcome() == Outcome.HELD) status = booking.getExpiresAt().isAfter(now) ? "TEMPORARY" : "EXPIRED";
-        if (!booking.visible()) status = "REJECTED";
-        if (booking.getCheckoutState() == CheckoutState.PENDING) status = "CONFIRMING";
-        if (booking.getCheckoutState() == CheckoutState.EXPIRED) status = "EXPIRED";
-        if (booking.getCheckoutState() == CheckoutState.CONFIRMED) status = "CONFIRMED";
-        if (booking.getCheckoutState() == CheckoutState.CONFLICT) status = "REJECTED";
-        return status;
+        if (checkout == CheckoutState.PENDING) return "CONFIRMING";
+        if (checkout == CheckoutState.EXPIRED) return "EXPIRED";
+        if (checkout == CheckoutState.CONFIRMED) return "CONFIRMED";
+        if (checkout == CheckoutState.CONFLICT) return "REJECTED";
+        if (outcome == null) return "HISTORICAL";
+        if (outcome == Outcome.PENDING) return "PENDING";
+        if (outcome == Outcome.HELD) return holdActive ? "TEMPORARY" : "EXPIRED";
+        return "REJECTED";
     }
 }

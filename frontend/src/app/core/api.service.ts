@@ -40,6 +40,17 @@ export interface AdminEventPage {
   items: AdminEvent[];
   hasNext: boolean;
 }
+export interface EventSummary {
+  eventId: number;
+  eventName: string;
+  calculatedAt: string;
+  inventory: { capacity: number | null; available: number; blocked: number; confirmed: number };
+  reservationsByStatus: Partial<Record<Booking['status'], number>>;
+  grossMad: number;
+  refundedMad: number;
+  netMad: number;
+  managerSubject?: string;
+}
 export interface Booking {
   id: number;
   eventId: number;
@@ -133,6 +144,10 @@ export class ApiService {
     return this.http.get<AdminEventPage>(this.adminPath, { params: { page } });
   }
   adminEvent(id: number) { return this.http.get<AdminEvent>(this.adminPath + '/' + id); }
+  eventSummary(id: number) { return this.http.get<EventSummary>(this.adminPath + '/' + id + '/summary'); }
+  assignEventManager(id: number, managerSubject: string | null) {
+    return this.http.put<void>(this.adminPath + '/' + id + '/manager', { managerSubject });
+  }
   createEvent(details: EventDetails) { return this.http.post<AdminEvent>(this.adminPath, details); }
   updateEvent(id: number, details: EventDetails) {
     return this.http.put<AdminEvent>(this.adminPath + '/' + id, details);

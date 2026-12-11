@@ -16,8 +16,8 @@ import { timeout } from 'rxjs';
         @if (auth.connected()) {
           <a routerLink="/mes-billets" routerLinkActive="active">Mes billets</a>
         }
-        @if (auth.isAdmin()) {
-          <a routerLink="/administration" routerLinkActive="active">Administration</a>
+        @if (auth.canManageEvents()) {
+          <a routerLink="/administration" routerLinkActive="active">{{ auth.isAdmin() ? 'Administration' : 'Gestion des événements' }}</a>
         }
       </nav>
       <div class="account">

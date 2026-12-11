@@ -9,6 +9,13 @@ spring:
     open-in-view: false
     hibernate:
       ddl-auto: validate
+  cloud:
+    openfeign:
+      client:
+        config:
+          booking-service:
+            connectTimeout: 1500
+            readTimeout: 5000
 
 ticketflow:
   cancellation:

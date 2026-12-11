@@ -1,5 +1,11 @@
 # Résultats de validation TicketFlow
 
+## Synthèse par événement FR-023 — 11 décembre 2026
+
+- Les suites d’Event, Booking et Payment totalisent **44 tests Maven réussis**. Elles vérifient le périmètre appliqué avant pagination, les réservations regroupées par statut, l’agrégation du registre de paiements et le refus en cas de source indisponible. Le build Angular et la vérification TypeScript passent.
+- La recette **Brave** est réussie sur la pile locale. L’événement de test 355 possède deux places Standard à 60 MAD. Sa synthèse initiale indique deux places disponibles, aucune réservation et des ventes à zéro. Après la réservation d’une place, elle indique une place disponible et une bloquée. Après le paiement réussi, elle indique une place disponible, une confirmée et 60 MAD nets. Après l’annulation de la réservation 481, elle indique deux places disponibles, une réservation annulée, 60 MAD de ventes brutes, 60 MAD remboursés et 0 MAD net. La synthèse affiche son heure de calcul.
+- Le gestionnaire de recette voit uniquement son événement affecté. Un accès hors périmètre reçoit HTTP 404 via la Gateway et en accès direct à Event. Un client reçoit HTTP 403 sur la synthèse et le gestionnaire reçoit HTTP 403 s’il tente de changer une affectation. Le scénario contrôle que la réponse du gestionnaire contient les seuls champs d’agrégation et de contexte de l’événement.
+
 ## Inscription et annulation — 10 décembre 2026
 
 - **56 tests Maven passent**, sans échec, erreur ou test ignoré. Les nouvelles vérifications couvrent le profil idempotent par sujet et la séparation des permissions, la course d’inventaire entre paiement et annulation, la reprise après réponses perdues, le refus au début de l’événement, les remboursements concurrents et le blocage d’une émission tardive.

@@ -261,14 +261,14 @@ test('administration du catalogue, publication, réservation et dépublication',
 
 const gateway = 'http://localhost:8080';
 
-async function demoSession(browser: Browser, username: string, path: string, endpoint: string) {
+async function demoSession(browser: Browser, username: string, path: string, endpoint: string, password = demoPassword(username)) {
   const context = await browser.newContext();
   const page = await context.newPage();
   try {
     await page.goto('http://localhost:4200' + path);
     const authenticated = page.waitForRequest(req =>
       new URL(req.url()).pathname === endpoint && !!req.headers()['authorization']);
-    await login(page, username, demoPassword(username));
+    await login(page, username, password);
     return { context, page, headers: { Authorization: (await authenticated).headers()['authorization'] } };
   } catch (error) {
     await context.close();
@@ -277,11 +277,12 @@ async function demoSession(browser: Browser, username: string, path: string, end
 }
 
 async function publishedEvent(
-  request: APIRequestContext, headers: { Authorization: string }, startsAt: Date, unitPriceMad = 12.50
+  request: APIRequestContext, headers: { Authorization: string }, startsAt: Date, unitPriceMad = 12.50,
+  name = 'DÉMO paiement ' + Date.now()
 ) {
   const created = await request.post(gateway + '/api/v1/admin/events', {
     headers, data: {
-      name: 'DÉMO paiement ' + Date.now(), description: 'Recette des billets', startsAt: startsAt.toISOString(),
+      name, description: 'Recette TicketFlow', startsAt: startsAt.toISOString(),
       venue: 'Salle Horizon', category: 'Atelier', capacity: 2,
       tiers: [{ label: 'Standard', unitPriceMad, capacity: 2, maxPerOrder: 2 }]
     }
@@ -592,6 +593,131 @@ test('FR-012 billet et vente conservés si l’événement a commencé', async (
     await denied.row.getByRole('link', { name: 'Voir les billets' }).click();
     await expect(alice.page.getByText(/Billet actif/)).toBeVisible();
   } finally {
+    await alice.context.close();
+    await admin.context.close();
+  }
+});
+
+test('FR-023 synthèse de la vente puis du remboursement et périmètre gestionnaire', async ({ request, browser }) => {
+  test.setTimeout(240000);
+  const admin = await demoSession(browser, 'catalogue-admin', '/administration', '/api/v1/admin/events');
+  const alice = await demoSession(browser, 'alice', '/mes-reservations', '/api/v1/me/bookings');
+  const signup = await browser.newContext();
+  const managerName = 'recette-gestion-' + Date.now();
+  const password = 'Recette-' + randomUUID();
+  let manager: Awaited<ReturnType<typeof demoSession>> | undefined;
+  const adminEvents = '/api/v1/admin/events';
+  const name = 'DÉMO FR-023 ' + Date.now();
+  try {
+    const registration = await signup.newPage();
+    await registration.goto('http://localhost:4200/connexion');
+    await registration.getByRole('button', { name: 'Créer un compte' }).click();
+    await fillRegistration(registration, managerName, managerName + '@example.test', password);
+    await expect(registration.getByRole('button', { name: /Déconnexion/ })).toBeVisible();
+    execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass',
+      '-File', path.resolve(__dirname, '../../scripts/Update-DemoRealm.ps1'), '-ManagerUsername', managerName],
+    { stdio: 'pipe', timeout: 30000 });
+    manager = await demoSession(browser, managerName, '/administration', adminEvents, password);
+    const claims = JSON.parse(Buffer.from(manager.headers.Authorization.split('.')[1], 'base64url').toString());
+    expect(claims.realm_access.roles).toContain('EVENT_MANAGER');
+    expect(claims.realm_access.roles).not.toContain('ADMIN');
+    await expect(manager.page.getByText('Aucun événement ne vous est affecté.')).toBeVisible();
+
+    const startsAt = new Date(Date.now() + 86_400_000);
+    const event = await publishedEvent(request, admin.headers, startsAt, 60, name);
+    const outside = await request.post(gateway + adminEvents, {
+      headers: admin.headers, data: { name: name + ' hors périmètre', description: 'Brouillon de contrôle FR-023',
+        startsAt: startsAt.toISOString(), venue: 'Salle Horizon', category: 'Atelier', capacity: 2,
+        tiers: [{ label: 'Standard', unitPriceMad: 60, capacity: 2, maxPerOrder: 2 }] }
+    });
+    expect(outside.status()).toBe(201);
+    const outsideId = (await outside.json()).event.id;
+    const summaryPath = adminEvents + '/' + event.id + '/summary';
+    const outsidePath = adminEvents + '/' + outsideId + '/summary';
+    const summaryUrl = 'http://localhost:4200/administration/' + event.id + '/synthese';
+    const field = (page: Page, label: string) => page.locator('dl > div')
+      .filter({ has: page.getByText(label, { exact: true }) }).locator('dd');
+    const read = async () => {
+      const response = await request.get(gateway + summaryPath, { headers: admin.headers });
+      expect(response.status()).toBe(200);
+      return response.json();
+    };
+    await admin.page.reload();
+    const eventRow = admin.page.getByRole('listitem').filter({ has: admin.page.getByRole('heading', { name, exact: true }) });
+    await eventRow.getByRole('link', { name: 'Voir la synthèse' }).click();
+    await expect(admin.page).toHaveURL(summaryUrl);
+    await expect(field(admin.page, 'Places disponibles')).toHaveText('2');
+    await expect(field(admin.page, 'Montant net')).toHaveText(/^0[.,]00\s+MAD$/);
+    const initial = await read();
+    expect(initial).toMatchObject({
+      inventory: { capacity: 2, available: 2, blocked: 0, confirmed: 0 },
+      grossMad: 0, refundedMad: 0, netMad: 0
+    });
+    expect(initial.reservationsByStatus).toEqual({});
+    await admin.page.getByLabel('Identifiant Keycloak du gestionnaire').fill(claims.sub);
+    const assignment = admin.page.waitForResponse(response =>
+      response.url().endsWith(adminEvents + '/' + event.id + '/manager') && response.request().method() === 'PUT');
+    await admin.page.getByRole('button', { name: 'Enregistrer l’affectation' }).click();
+    expect((await assignment).status()).toBe(204);
+    await expect(admin.page.getByText('Affectation enregistrée.')).toBeVisible();
+
+    const booking = await openCheckout(alice.page, event.id, 1);
+    expect(booking.totalMad).toBe(60);
+    expect(await read()).toMatchObject({
+      inventory: { capacity: 2, available: 1, blocked: 1, confirmed: 0 }, reservationsByStatus: { TEMPORARY: 1 }
+    });
+    await alice.page.getByRole('button', { name: 'Simuler une réussite' }).click();
+    await expect(alice.page.getByText('Paiement simulé réussi', { exact: true })).toBeVisible();
+    await expect.poll(read).toMatchObject({
+      inventory: { available: 1, blocked: 0, confirmed: 1 },
+      reservationsByStatus: { CONFIRMED: 1 }, grossMad: 60, refundedMad: 0, netMad: 60
+    });
+    await admin.page.getByRole('button', { name: 'Actualiser', exact: true }).click();
+    await expect(field(admin.page, 'Places disponibles')).toHaveText('1');
+    await expect(field(admin.page, 'Places confirmées')).toHaveText('1');
+    await expect(field(admin.page, 'Montant net')).toHaveText(/60.*MAD/);
+
+    const cancelled = await requestCancellation(alice.page, booking.id);
+    expect(cancelled.response.status()).toBe(202);
+    await expect(cancelled.row.getByText('Réservation annulée', { exact: true })).toBeVisible({ timeout: 45000 });
+    const final = await read();
+    expect(final).toMatchObject({
+      inventory: { capacity: 2, available: 2, blocked: 0, confirmed: 0 },
+      reservationsByStatus: { CANCELLED: 1 }, grossMad: 60, refundedMad: 60, netMad: 0
+    });
+    expect(final.reservationsByStatus).toEqual({ CANCELLED: 1 });
+    expect(Number.isFinite(Date.parse(final.calculatedAt))).toBe(true);
+
+    await manager.page.reload();
+    await expect(manager.page.getByRole('link', { name: 'Voir la synthèse' })).toHaveCount(1);
+    await manager.page.getByRole('link', { name: 'Voir la synthèse' }).click();
+    await expect(manager.page).toHaveURL(summaryUrl);
+    await expect(field(manager.page, 'Places disponibles')).toHaveText('2');
+    await expect(field(manager.page, 'Annulées')).toHaveText('1');
+    await expect(field(manager.page, 'Ventes brutes')).toHaveText(/60.*MAD/);
+    await expect(field(manager.page, 'Remboursements')).toHaveText(/60.*MAD/);
+    await expect(field(manager.page, 'Montant net')).toHaveText(/^0[.,]00\s+MAD$/);
+    await expect(manager.page.locator('time')).toBeVisible();
+    await expect(manager.page.getByRole('button', { name: 'Enregistrer l’affectation' })).toHaveCount(0);
+    const scoped = await request.get(gateway + summaryPath, { headers: manager.headers });
+    expect(scoped.status()).toBe(200);
+    expect(Object.keys(await scoped.json()).sort()).toEqual(
+      ['calculatedAt', 'eventId', 'eventName', 'grossMad', 'inventory', 'netMad', 'refundedMad', 'reservationsByStatus']);
+
+    await manager.page.screenshot({ path: 'test-results/fr023-synthese-brave.png', fullPage: true });
+    for (const endpoint of [gateway, 'http://localhost:8082']) {
+      expect((await request.get(endpoint + outsidePath, { headers: manager.headers })).status()).toBe(404);
+      expect((await request.get(endpoint + summaryPath, { headers: alice.headers })).status()).toBe(403);
+      expect((await request.put(endpoint + adminEvents + '/' + event.id + '/manager', {
+        headers: manager.headers, data: { managerSubject: null }
+      })).status()).toBe(403);
+    }
+    await manager.page.goto('http://localhost:4200/administration/' + outsideId + '/synthese');
+    await expect(manager.page.getByRole('alert')).toContainText('n’est pas accessible');
+    console.log(`FR-023 événement ${event.id}, réservation ${booking.id}, synthèse ${summaryUrl}`);
+  } finally {
+    await manager?.context.close();
+    await signup.close();
     await alice.context.close();
     await admin.context.close();
   }

@@ -9,7 +9,8 @@ export default defineConfig({
   use: {
     baseURL: 'http://localhost:4200',
     browserName: 'chromium',
-    channel: 'msedge',
+    channel: process.env.TICKETFLOW_E2E_BROWSER_PATH ? undefined : 'msedge',
+    launchOptions: { executablePath: process.env.TICKETFLOW_E2E_BROWSER_PATH },
     viewport: { width: 1440, height: 1000 },
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure'

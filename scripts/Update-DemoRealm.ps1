@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param()
+param([string]$ManagerUsername)
 
 $ErrorActionPreference = 'Stop'
 $project = Split-Path $PSScriptRoot -Parent
@@ -49,5 +49,24 @@ if ($customer.id -notin $roles.id) {
 $settings = @{registrationAllowed=$true; duplicateEmailsAllowed=$false; verifyEmail=$false; passwordPolicy='length(12)'}
 $body = ConvertTo-Json -InputObject $settings -Compress
 Invoke-RestMethod $realm -Method Put -Headers $headers -ContentType 'application/json' -Body $body | Out-Null
+$managerRole = 'EVENT_MANAGER'
+$role = (Invoke-RestMethod "$realm/roles?search=$managerRole" -Headers $headers) |
+    Where-Object name -CEQ $managerRole | Select-Object -First 1
+if (-not $role) {
+    $body = ConvertTo-Json @{name=$managerRole; description='Consulter les synthèses des événements affectés'} -Compress
+    Invoke-RestMethod "$realm/roles" -Method Post -Headers $headers -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body)) | Out-Null
+}
+if ($ManagerUsername) {
+    $usernameQuery = [uri]::EscapeDataString($ManagerUsername)
+    $matching = @((Invoke-RestMethod "$realm/users?username=$usernameQuery&exact=true" -Headers $headers) |
+        Where-Object username -EQ $ManagerUsername)
+    if ($matching.Count -ne 1) { throw 'Le compte gestionnaire doit exister dans le realm TicketFlow.' }
+    $manager = $matching[0]
+    $role = Invoke-RestMethod "$realm/roles/$managerRole" -Headers $headers
+    $mapping = @{id=$role.id; name=$role.name}
+    $body = ConvertTo-Json -InputObject @($mapping) -Compress
+    Invoke-RestMethod "$realm/users/$($manager.id)/role-mappings/realm" -Method Post -Headers $headers -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body)) | Out-Null
+    [pscustomobject]@{ ManagerUsername=$manager.username; ManagerSubject=$manager.id; Role=$managerRole }
+}
 Invoke-RestMethod $realm -Headers $headers |
     Select-Object realm,registrationAllowed,duplicateEmailsAllowed,verifyEmail,passwordPolicy

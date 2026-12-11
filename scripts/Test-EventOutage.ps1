@@ -6,6 +6,7 @@ $dataDir = Join-Path $projectRoot '.local-data'
 if (-not $env:TICKETFLOW_TEST_TOKEN) { throw 'TICKETFLOW_TEST_TOKEN est obligatoire.' }
 $env:TICKETFLOW_DATA_DIR = $dataDir.Replace('\','/')
 $env:TICKETFLOW_INVENTORY_TOKEN = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir
+$env:TICKETFLOW_REPORT_TOKEN = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir -Channel Report
 
 function Find-DemoProcess([string]$Name) {
     $processId = [int](Get-Content -LiteralPath "$runDir\$Name.pid")

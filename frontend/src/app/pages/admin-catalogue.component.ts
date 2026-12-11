@@ -4,14 +4,17 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { finalize } from 'rxjs';
 import { AdminEvent, ApiService, errorMessage } from '../core/api.service';
+import { AuthService } from '../core/auth.service';
 
 @Component({
   imports: [DatePipe, RouterLink],
   template: `
     <section class="container page admin-page">
       <div class="section-heading admin-heading">
-        <h1>Administration du catalogue<span class="red">.</span></h1>
-        <a class="button" routerLink="/administration/nouveau">Nouvel événement <span aria-hidden="true">↗</span></a>
+        <h1>{{ auth.isAdmin() ? 'Administration du catalogue' : 'Gestion des événements' }}<span class="red">.</span></h1>
+        @if (auth.isAdmin()) {
+          <a class="button" routerLink="/administration/nouveau">Nouvel événement <span aria-hidden="true">↗</span></a>
+        }
       </div>
       @if (notice()) { <p class="notice notice-success" role="status">{{ notice() }}</p> }
       @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
@@ -21,7 +24,9 @@ import { AdminEvent, ApiService, errorMessage } from '../core/api.service';
         <button class="button button-outline" (click)="load()">Réessayer</button>
       } @else {
         @if (!items().length) {
-          <div class="empty-state"><h2>Aucun événement</h2><p>Créez un brouillon pour commencer à préparer le catalogue.</p></div>
+          <div class="empty-state"><h2>Aucun événement</h2>
+            <p>{{ auth.isAdmin() ? 'Créez un brouillon pour commencer à préparer le catalogue.' : 'Aucun événement ne vous est affecté.' }}</p>
+          </div>
         }
         <ul class="catalogue-admin-list" aria-label="Événements du catalogue">
           @for (item of items(); track item.event.id) {
@@ -40,10 +45,11 @@ import { AdminEvent, ApiService, errorMessage } from '../core/api.service';
                 }
               </div>
               <div class="admin-row-actions">
-                @if (item.status === 'DRAFT') {
+                <a class="button button-small button-outline" [routerLink]="['/administration', item.event.id, 'synthese']">Voir la synthèse</a>
+                @if (auth.isAdmin() && item.status === 'DRAFT') {
                   <a class="button button-small button-outline" [routerLink]="['/administration', item.event.id]">Modifier</a>
                   <button class="button button-small" [disabled]="busy()" (click)="changePublication(item, 'publish')">Publier</button>
-                } @else if (item.status === 'PUBLISHED') {
+                } @else if (auth.isAdmin() && item.status === 'PUBLISHED') {
                   <a class="button button-small button-outline" [routerLink]="['/evenements', item.event.id]">Voir la fiche</a>
                   <button class="button button-small button-outline" [disabled]="busy()" (click)="askToChange(item, 'unpublish', $event)">Dépublier</button>
                   <button class="button button-small button-outline" [disabled]="busy()" (click)="askToChange(item, 'close', $event)">Fermer</button>
@@ -73,6 +79,7 @@ import { AdminEvent, ApiService, errorMessage } from '../core/api.service';
   `
 })
 export class AdminCatalogueComponent {
+  readonly auth = inject(AuthService);
   private readonly api = inject(ApiService);
   private readonly destroyRef = inject(DestroyRef);
   private opener?: HTMLButtonElement;

@@ -45,6 +45,8 @@ public class ApiSecurity {
                 .requestMatchers(org.springframework.http.HttpMethod.PUT, "/internal/inventory/holds/*",
                         "/internal/inventory/holds/*/confirmations/*",
                         "/internal/inventory/holds/*/cancellation", "/internal/inventory/holds/*/release").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.GET,
+                        "/api/v1/admin/events", "/api/v1/admin/events/*/summary").hasAnyRole("ADMIN", "EVENT_MANAGER")
                 .requestMatchers("/api/v1/admin/events", "/api/v1/admin/events/**").hasRole("ADMIN")
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/events", "/api/events/*", "/api/v1/events", "/api/v1/events/*").permitAll()
                 .requestMatchers("/api/events", "/api/events/**", "/api/v1/events", "/api/v1/events/**").hasRole("ADMIN")

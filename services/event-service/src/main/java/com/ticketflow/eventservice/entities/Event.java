@@ -42,6 +42,8 @@ public class Event {
     @Column(unique = true)
     private String demoSeedKey;
 
+    private String managerSubject;
+
     protected Event() {
     }
 
@@ -83,4 +85,6 @@ public class Event {
     public BigDecimal getPriceMad() { return priceMad; }
     public Integer getCapacity() { return capacity; }
     public EventStatus getStatus() { return status; }
+    public String getManagerSubject() { return managerSubject; }
+    public void assignManager(String subject) { this.managerSubject = subject; }
 }

@@ -9,12 +9,14 @@ import com.ticketflow.eventservice.repositories.EventRepository;
 import org.springframework.data.domain.Page;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import java.util.List;
 import java.time.Clock;
+import java.time.Instant;
 import java.math.BigDecimal;
 
 @Service
@@ -54,13 +56,30 @@ public class EventService {
         return repository.save(new Event(name.trim()));
     }
 
-    public Page<Event> listForAdmin(int page, int size) {
-        return repository.findAll(pagination(page, size, Sort.by("id").descending()));
+    public Page<Event> listForManagement(int page, int size, boolean admin, String subject) {
+        var request = pagination(page, size, Sort.by("id").descending());
+        return admin ? repository.findAll(request) : repository.findByManagerSubject(subject, request);
     }
 
     public Event getForAdmin(Long id) {
         return repository.findById(id).orElseThrow(() -> notFound(id));
     }
+
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    public ReportInventory reportInventory(long id, boolean admin, String subject, Instant asOf) {
+        var event = admin ? getForAdmin(id) :
+                repository.findByIdAndManagerSubject(id, subject).orElseThrow(() -> notFound(id));
+        return new ReportInventory(event.getName(), inventory.summary(event, asOf),
+                admin ? event.getManagerSubject() : null);
+    }
+
+    @Transactional
+    public void assignManager(long id, String subject) {
+        var event = repository.findForUpdate(id).orElseThrow(() -> notFound(id));
+        event.assignManager(subject == null || subject.isBlank() ? null : subject.trim());
+    }
+
+    public record ReportInventory(String eventName, InventoryService.Stock stock, String managerSubject) {}
 
     @Transactional
     public Event createDraft(EventDetails details) {
