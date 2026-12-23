@@ -29,7 +29,9 @@ public class ApiSecurity {
     }
 
     @Bean
-    SecurityFilterChain security(HttpSecurity http) throws Exception {
+    SecurityFilterChain security(HttpSecurity http,
+            @Value("${ticketflow.security.tp8-organizer-create:false}") boolean organizerCreate) throws Exception {
+        String[] legacyCreateRoles = organizerCreate ? new String[]{"ADMIN", "ORGANIZER"} : new String[]{"ADMIN"};
         var converter = new JwtAuthenticationConverter();
         converter.setJwtGrantedAuthoritiesConverter(jwt -> {
             Map<String, Object> access = jwt.getClaimAsMap("realm_access");
@@ -49,6 +51,7 @@ public class ApiSecurity {
                         "/api/v1/admin/events", "/api/v1/admin/events/*/summary").hasAnyRole("ADMIN", "EVENT_MANAGER")
                 .requestMatchers("/api/v1/admin/events", "/api/v1/admin/events/**").hasRole("ADMIN")
                 .requestMatchers(org.springframework.http.HttpMethod.GET, "/api/events", "/api/events/*", "/api/v1/events", "/api/v1/events/*").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.POST, "/api/events").hasAnyRole(legacyCreateRoles)
                 .requestMatchers("/api/events", "/api/events/**", "/api/v1/events", "/api/v1/events/**").hasRole("ADMIN")
                 .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(converter))
