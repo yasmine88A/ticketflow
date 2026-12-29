@@ -11,6 +11,7 @@ import { EventSummaryComponent } from './pages/event-summary.component';
 import { ForbiddenComponent } from './pages/forbidden.component';
 import { CheckoutComponent } from './pages/checkout.component';
 import { TicketsComponent } from './pages/tickets.component';
+import { NotificationsComponent } from './pages/notifications.component';
 
 export const routes: Routes = [
   { path: '', component: HomeComponent, title: 'TicketFlow — À vous de découvrir' },
@@ -19,6 +20,7 @@ export const routes: Routes = [
   { path: 'mes-reservations', component: BookingsComponent, canActivate: [authGuard], title: 'Mes réservations — TicketFlow' },
   { path: 'paiement/:id', component: CheckoutComponent, canActivate: [authGuard], title: 'Paiement — TicketFlow' },
   { path: 'mes-billets', component: TicketsComponent, canActivate: [authGuard], title: 'Mes billets — TicketFlow' },
+  { path: 'mes-notifications', component: NotificationsComponent, canActivate: [authGuard], title: 'Mes notifications — TicketFlow' },
   { path: 'connexion', component: LoginComponent, title: 'Connexion — TicketFlow' },
   { path: 'administration', component: AdminCatalogueComponent, canActivate: [managementGuard], title: 'Gestion des événements — TicketFlow' },
   { path: 'administration/nouveau', component: AdminEventFormComponent, canActivate: [adminGuard], title: 'Nouvel événement — TicketFlow' },

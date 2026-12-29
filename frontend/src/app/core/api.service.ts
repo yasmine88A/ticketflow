@@ -97,6 +97,17 @@ export interface ReservationInput {
   quantity: number;
 }
 
+export interface BookingNotice {
+  bookingId: number;
+  status: 'PENDING' | 'SIMULATED' | 'SKIPPED' | 'FAILED';
+  attempts: number;
+  updatedAt: string;
+}
+
+export interface NotificationPreferences {
+  confirmationsEnabled: boolean;
+}
+
 export const bookingStatus: Record<Booking['status'], string> = {
   HISTORICAL: 'Réservation historique',
   PENDING: 'Vérification en cours',
@@ -139,6 +150,11 @@ export class ApiService {
   }
   tickets(bookingId: number | null) {
     return this.http.get<Ticket[]>('/api/v1/me/tickets', { params: bookingId === null ? {} : { bookingId } });
+  }
+  bookingNotifications() { return this.http.get<BookingNotice[]>('/api/v1/me/notifications'); }
+  notificationPreferences() { return this.http.get<NotificationPreferences>('/api/v1/me/notification-preferences'); }
+  saveNotificationPreferences(confirmationsEnabled: boolean) {
+    return this.http.put<NotificationPreferences>('/api/v1/me/notification-preferences', { confirmationsEnabled });
   }
   adminEvents(page: number) {
     return this.http.get<AdminEventPage>(this.adminPath, { params: { page } });

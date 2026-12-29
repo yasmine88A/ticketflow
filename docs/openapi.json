@@ -1045,6 +1045,65 @@
         }
       }
     },
+    "/api/v1/me/notifications": {
+      "get": {
+        "summary": "Lister ses 50 dernières confirmations de réservation traitées ou en cours",
+        "description": "Lecture privée, triée par traitement le plus récent. Le mode démo ne contacte aucun canal externe.",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": {
+            "description": "Historique du client courant",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "maxItems": 50,
+                  "items": {
+                    "type": "object",
+                    "required": ["bookingId", "status", "attempts", "updatedAt"],
+                    "properties": {
+                      "bookingId": { "type": "integer", "format": "int64" },
+                      "status": { "type": "string", "enum": ["PENDING", "SIMULATED", "SKIPPED", "FAILED"] },
+                      "attempts": { "type": "integer", "minimum": 0 },
+                      "updatedAt": { "type": "string", "format": "date-time" }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "401": { "description": "Jeton absent ou invalide" },
+          "403": { "description": "Rôle CUSTOMER requis" }
+        }
+      }
+    },
+    "/api/v1/me/notification-preferences": {
+      "get": {
+        "summary": "Lire sa préférence de confirmation",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "$ref": "#/components/responses/NotificationPreferences" },
+          "401": { "description": "Jeton absent ou invalide" },
+          "403": { "description": "Rôle CUSTOMER requis" }
+        }
+      },
+      "put": {
+        "summary": "Activer ou désactiver ses confirmations",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": { "schema": { "$ref": "#/components/schemas/NotificationPreferences" } }
+          }
+        },
+        "responses": {
+          "200": { "$ref": "#/components/responses/NotificationPreferences" },
+          "400": { "description": "Préférence absente ou invalide" },
+          "401": { "description": "Jeton absent ou invalide" },
+          "403": { "description": "Rôle CUSTOMER requis" }
+        }
+      }
+    },
     "/api/v1/bookings/{id}/cancellation": {
       "parameters": [
         {
@@ -1106,6 +1165,14 @@
     }
   },
   "components": {
+    "responses": {
+      "NotificationPreferences": {
+        "description": "Préférence enregistrée du client courant, désactivée par défaut",
+        "content": {
+          "application/json": { "schema": { "$ref": "#/components/schemas/NotificationPreferences" } }
+        }
+      }
+    },
     "securitySchemes": {
       "bearerAuth": {
         "type": "http",
@@ -1115,6 +1182,11 @@
       }
     },
     "schemas": {
+      "NotificationPreferences": {
+        "type": "object",
+        "required": ["confirmationsEnabled"],
+        "properties": { "confirmationsEnabled": { "type": "boolean" } }
+      },
       "Event": {
         "type": "object",
         "required": [

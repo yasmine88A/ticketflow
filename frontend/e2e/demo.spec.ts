@@ -1,6 +1,6 @@
 import { test, expect, Page, APIRequestContext, Browser } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
-import { openSync, closeSync, readFileSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { openSync, closeSync, readFileSync, writeFileSync, unlinkSync } from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 
@@ -321,6 +321,137 @@ async function openCheckout(page: Page, eventId: number, quantity: number) {
   await expect(page.getByRole('button', { name: 'Simuler une réussite' })).toBeEnabled();
   return booking;
 }
+
+const confirmedTopic = 'ticketflow.booking.confirmed.v1';
+const kafkaCompose = ['compose', '-p', 'ticketflow-kafka', '-f',
+  path.resolve(__dirname, '../../infra/compose.kafka.yml')];
+
+function bookingConfirmation(bookingId: number): Record<string, unknown> | undefined {
+  const result = spawnSync('docker.exe', [...kafkaCompose, 'exec', '-T', 'kafka',
+    '/opt/kafka/bin/kafka-console-consumer.sh', '--bootstrap-server', 'kafka:9092',
+    '--topic', confirmedTopic, '--from-beginning', '--timeout-ms', '8500',
+    '--property', 'print.key=true'], { encoding: 'utf8', timeout: 25000 });
+  if (result.error) throw result.error;
+  if (result.status !== 0 && !result.stderr.includes('TimeoutException')) throw new Error(result.stderr);
+  const prefix = bookingId + '\t';
+  const line = result.stdout.split(/\r?\n/).find(value => value.startsWith(prefix));
+  return line ? JSON.parse(line.substring(prefix.length)) : undefined;
+}
+
+test('FR014-outbox confirme pendant la panne et publie après le retour de Kafka', async ({ request, browser }) => {
+  test.skip(!process.env['TICKETFLOW_NOTIFICATION_OUTAGE_FILE'], 'Activer le laboratoire Kafka dédié à FR-014.');
+  test.setTimeout(150000);
+  const event = await createReservableEvent(request, browser);
+  const alice = await demoSession(browser, 'alice', '/mes-reservations', '/api/v1/me/bookings');
+  try {
+    const booking = await openCheckout(alice.page, event.id, 1);
+    const docker = (...args: string[]) => execFileSync('docker.exe', [...kafkaCompose, ...args],
+      { encoding: 'utf8', timeout: 55000, stdio: ['ignore', 'pipe', 'pipe'] });
+    const broker = docker('ps', '-q', 'kafka').trim();
+    expect(broker).toBeTruthy();
+    try {
+      docker('stop', 'kafka');
+      expect(execFileSync('docker.exe', ['inspect', '--format', '{{.State.Status}}', broker], { encoding: 'utf8' }).trim())
+        .toBe('exited');
+      await alice.page.getByRole('button', { name: 'Simuler une réussite' }).click();
+      await expect(alice.page.getByText('Paiement simulé réussi', { exact: true })).toBeVisible();
+      const status = await request.get(gateway + '/api/v1/bookings/' + booking.id, { headers: alice.headers });
+      expect((await status.json()).status).toBe('CONFIRMED');
+      console.log(`Kafka arrêté, réservation ${booking.id} confirmée et paiement réussi.`);
+    } finally {
+      docker('up', '-d', '--wait', 'kafka');
+    }
+    let observed: Record<string, unknown> | undefined;
+    await expect.poll(() => {
+      observed = bookingConfirmation(booking.id);
+      return observed;
+    }, { timeout: 65000 }).toMatchObject({
+      type: 'BookingConfirmed', schemaVersion: 1, aggregateId: String(booking.id),
+      payload: { eventId: event.id }, id: expect.any(String), correlationId: expect.any(String)
+    });
+    console.log(`Kafka relancé, réservation ${booking.id}, message ${observed?.['id']} trouvé sur ${confirmedTopic}.`);
+  } finally { await alice.context.close(); }
+});
+
+test('FR014-notifications respecte les préférences, les doublons et une panne du canal', async ({ request, browser }) => {
+  test.setTimeout(180000);
+  const outage = process.env['TICKETFLOW_NOTIFICATION_OUTAGE_FILE'];
+  test.skip(!outage, 'Activer le laboratoire Kafka dédié à FR-014.');
+  if (!outage) throw new Error('Définissez le marqueur de panne dans le dossier de données de recette.');
+  const alice = await demoSession(browser, 'alice', '/mes-reservations', '/api/v1/me/bookings');
+  const bob = await demoSession(browser, 'bob', '/mes-reservations', '/api/v1/me/bookings');
+  const noticesPath = '/api/v1/me/notifications';
+  const preferencesPath = '/api/v1/me/notification-preferences';
+  type Notice = { bookingId: number; status: string; attempts: number };
+  async function ownNotice(bookingId: number) {
+    const response = await request.get(gateway + noticesPath, { headers: alice.headers });
+    expect(response.status()).toBe(200);
+    return (await response.json() as Notice[]).filter(row => row.bookingId === bookingId);
+  }
+  async function preferences(enabled: boolean) {
+    await alice.page.getByRole('link', { name: 'Notifications', exact: true }).click();
+    await alice.page.getByRole('checkbox', { name: /Recevoir les confirmations/ }).setChecked(enabled);
+    await alice.page.getByRole('button', { name: 'Enregistrer mes préférences' }).click();
+    await expect(alice.page.getByRole('status')).toContainText('Préférences enregistrées.');
+  }
+  async function pay() {
+    const event = await createReservableEvent(request, browser);
+    const booking = await openCheckout(alice.page, event.id, 1);
+    await alice.page.getByRole('button', { name: 'Simuler une réussite' }).click();
+    await expect(alice.page.getByText('Paiement simulé réussi', { exact: true })).toBeVisible();
+    return booking.id as number;
+  }
+  const initial = await (await request.get(gateway + preferencesPath, { headers: alice.headers })).json();
+  try {
+    await preferences(true);
+    const delivered = await pay();
+    await expect.poll(() => ownNotice(delivered), { timeout: 30000 })
+      .toEqual([expect.objectContaining({ status: 'SIMULATED', attempts: 1 })]);
+    const original = bookingConfirmation(delivered);
+    expect(original).toBeDefined();
+    execFileSync('docker.exe', [...kafkaCompose, 'exec', '-T', 'kafka',
+      '/opt/kafka/bin/kafka-console-producer.sh', '--bootstrap-server', 'kafka:9092',
+      '--topic', confirmedTopic, '--property', 'parse.key=true', '--sync'],
+      { input: delivered + '\t' + JSON.stringify(original) + '\n', encoding: 'utf8', timeout: 30000 });
+    const serviceLog = path.resolve(__dirname, '../../.local-run/notification-service.log');
+    await expect.poll(() => readFileSync(serviceLog, 'utf8'), { timeout: 25000 })
+      .toContain('Confirmation Kafka déjà enregistrée ' + original?.['id']);
+    expect(await ownNotice(delivered)).toEqual([expect.objectContaining({ status: 'SIMULATED', attempts: 1 })]);
+    console.log(`Réservation ${delivered}, doublon ${original?.['id']} traité, une simulation.`);
+
+    await preferences(false);
+    const skipped = await pay();
+    await expect.poll(() => ownNotice(skipped), { timeout: 30000 })
+      .toEqual([expect.objectContaining({ status: 'SKIPPED', attempts: 0 })]);
+    console.log(`Réservation ${skipped}, préférence désactivée, aucune tentative.`);
+
+    await preferences(true);
+    writeFileSync(outage, '', { flag: 'wx' });
+    try {
+      const failed = await pay();
+      await expect.poll(() => ownNotice(failed), { timeout: 35000 })
+        .toEqual([expect.objectContaining({ status: 'FAILED', attempts: 3 })]);
+      const reservation = await request.get(gateway + '/api/v1/bookings/' + failed, { headers: alice.headers });
+      expect((await reservation.json()).status).toBe('CONFIRMED');
+      const payments = await request.get(gateway + '/api/v1/payments/' + failed, { headers: alice.headers });
+      expect(await payments.json()).toEqual([expect.objectContaining({ status: 'SUCCEEDED' })]);
+      await alice.page.getByRole('link', { name: 'Notifications', exact: true }).click();
+      await expect(alice.page.getByText('Simulation en échec', { exact: false }).first()).toBeVisible();
+      await alice.page.screenshot({ path: 'test-results/fr014-notifications.png', fullPage: true });
+      const bobHistory = await request.get(gateway + noticesPath + '?ownerSubject=alice', { headers: bob.headers });
+      expect(bobHistory.status()).toBe(200);
+      expect((await bobHistory.json() as Notice[]).some(row => [delivered, skipped, failed].includes(row.bookingId))).toBe(false);
+      expect((await request.get(gateway + noticesPath)).status()).toBe(401);
+      expect((await request.get('http://localhost:8083/internal/notifications/bookings/' + failed,
+        { headers: alice.headers })).status()).toBe(401);
+      console.log(`Réservation ${failed}, trois tentatives en échec, réservation confirmée, paiement réussi, historique isolé.`);
+    } finally { unlinkSync(outage); }
+  } finally {
+    await request.put(gateway + preferencesPath, { headers: alice.headers, data: initial });
+    await alice.context.close();
+    await bob.context.close();
+  }
+});
 
 function ticketProcess(action: 'Start' | 'Stop') {
   const log = openSync(path.resolve(__dirname, '../../.local-run/ticket-' + action.toLowerCase() + '-check.log'), 'w');

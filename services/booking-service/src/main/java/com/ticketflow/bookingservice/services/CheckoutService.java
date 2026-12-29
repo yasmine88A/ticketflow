@@ -7,6 +7,7 @@ import com.ticketflow.bookingservice.dto.CheckoutResult;
 import com.ticketflow.bookingservice.dto.CheckoutState;
 import com.ticketflow.bookingservice.dto.HoldDecision.Outcome;
 import com.ticketflow.bookingservice.entities.Booking;
+import com.ticketflow.bookingservice.messaging.BookingOutbox;
 import com.ticketflow.bookingservice.repositories.BookingRepository;
 import feign.FeignException;
 import io.github.resilience4j.circuitbreaker.CallNotPermittedException;
@@ -32,17 +33,19 @@ public class CheckoutService {
     private final EventClient events;
     private final TicketClient tickets;
     private final Clock clock;
+    private final BookingOutbox outbox;
     private final String inventoryCredential;
     private final String ticketCredential;
 
     public CheckoutService(BookingRepository bookings, TransactionTemplate transaction, EventClient events, TicketClient tickets,
-            Clock clock, @Value("${TICKETFLOW_INVENTORY_TOKEN:}") String inventoryCredential,
+            Clock clock, BookingOutbox outbox, @Value("${TICKETFLOW_INVENTORY_TOKEN:}") String inventoryCredential,
             @Value("${TICKETFLOW_TICKET_TOKEN:}") String ticketCredential) {
         this.bookings = bookings;
         this.transaction = transaction;
         this.events = events;
         this.tickets = tickets;
         this.clock = clock;
+        this.outbox = outbox;
         this.inventoryCredential = inventoryCredential;
         this.ticketCredential = ticketCredential;
     }
@@ -85,6 +88,7 @@ public class CheckoutService {
                 if (received != null && received.status() != null && received.status() != CheckoutState.PENDING
                         && (received.status() != CheckoutState.CONFIRMED || received.confirmedAt() != null)) {
                     row.completeCheckout(received, clock.instant());
+                    if (received.status() == CheckoutState.CONFIRMED) outbox.recordConfirmation(row);
                 } else {
                     row.retryCheckoutAt(clock.instant().plusSeconds(5));
                 }

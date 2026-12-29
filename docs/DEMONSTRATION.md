@@ -16,6 +16,7 @@ Cette branche part du TP5 (e57523b). Elle relie le catalogue, l’administration
 - Les [réservations temporaires](RESERVATIONS-TEMPORAIRES.md) affichent les catégories, les places disponibles, le total serveur et l’échéance de maintien. Voir aussi la [matrice de conformité](CONFORMITE.md).
 - Les profils de démonstration activent le [paiement simulé et les billets](PAIEMENT-BILLETS.md). Chaque service a sa propre base et la confirmation convertit le blocage en places vendues.
 - L’inscription passe par Keycloak. **Mes réservations** permet d’annuler ses propres réservations sous la politique locale ci-dessous.
+- La démo FR-014 ajoute **Notifications** et le suivi des confirmations simulées. Utiliser [la recette Kafka et notifications](KAFKA-BOOKING.md) pour démarrer avec `-Notifications`.
 
 Le catalogue affiche les informations de l’événement, son tarif de départ et la disponibilité. Les événements historiques gardent leur visibilité et leur identifiant. Une fiche historique sans tarifs configurés reste visible avec réservation indisponible.
 
@@ -227,7 +228,7 @@ L’API d’annulation agit uniquement sur les réservations du compte. La déci
 - Le paiement et le remboursement sont simulés. La vérification d’e-mail, la fermeture de compte et les rappels d’un prestataire réel restent à réaliser.
 - Après déconnexion, un ancien JWT copié peut rester valide jusqu’à son expiration courte de 5 minutes. Le navigateur supprime ses jetons et termine la session Keycloak ; la révocation immédiate côté API demanderait un mécanisme supplémentaire.
 - Pas de limitation de débit ni d’audit complet de production. Les diagnostics Gateway ne sont pas exposés publiquement.
-- Compose est livré pour Keycloak. Java et Angular tournent sur Windows. L’intégration métier Kafka est une étape distincte.
+- Keycloak et le broker Kafka dédié utilisent chacun Docker Compose. Les services Java et Angular tournent sur Windows. FR-014 couvre la confirmation simulée, les rappels et changements importants restent à intégrer.
 
 Références : [Keycloak JS](https://www.keycloak.org/securing-apps/javascript-adapter), [import/export du realm](https://www.keycloak.org/server/importExport), [compatibilité Angular](https://angular.dev/reference/versions), [JWT Spring Security](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html).
 

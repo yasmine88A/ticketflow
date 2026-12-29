@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.cloud.client.circuitbreaker.NoFallbackAvailableException;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
@@ -28,6 +29,7 @@ class CheckoutServiceTests {
     private static final BigDecimal TOTAL = new BigDecimal("25.00");
     @Autowired CheckoutService checkout;
     @Autowired BookingRepository bookings;
+    @Autowired JdbcTemplate jdbc;
     @MockitoBean EventClient events;
     @MockitoBean TicketClient tickets;
 
@@ -50,6 +52,9 @@ class CheckoutServiceTests {
         checkout.recover(reload(held));
         checkout.recover(reload(held));
         assertThat(reload(held).isTicketsIssued()).isTrue();
+        assertThat(outboxCount(held)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select correlation_id from booking_confirmation_outbox where booking_id = ?",
+                UUID.class, held.getId())).isEqualTo(held.getOperationId());
         var snapshots = ArgumentCaptor.forClass(TicketClient.IssueRequest.class);
         verify(tickets, times(2)).issue(eq(held.getId()), anyString(), snapshots.capture());
         assertThat(snapshots.getAllValues()).containsOnly(snapshots.getValue());
@@ -72,6 +77,12 @@ class CheckoutServiceTests {
         assertThat(checkout.quote(held.getId(), "alice").status()).isEqualTo("EXPIRED");
         checkout.recover(reload(held));
         verifyNoInteractions(tickets);
+        assertThat(outboxCount(held)).isZero();
+    }
+
+    private int outboxCount(Booking booking) {
+        return jdbc.queryForObject("select count(*) from booking_confirmation_outbox where booking_id = ?",
+                Integer.class, booking.getId());
     }
 
     private Booking temporary() {

@@ -1,5 +1,21 @@
 # Résultats de validation TicketFlow
 
+## FR-014 · Confirmation et notifications
+
+Recette réalisée le 29 décembre 2026 avec Docker Desktop, Kafka 4.0.0, Brave sans fenêtre, le realm Keycloak local et les bases H2 dédiées dans `.local-data/fr014-lab`. Les commandes Windows, dont celles de démarrage et d’arrêt, figurent dans [KAFKA-BOOKING.md](KAFKA-BOOKING.md).
+
+| Contrôle exécuté | Résultat observé |
+|---|---|
+| Maven Booking, Gateway et Notification | Construction réussie. 19 tests Booking et 1 test Gateway réussis. Notification a été vérifié via la recette Brave et le topic de rejet. |
+| Build Angular et vérification TypeScript Playwright | Réussis. |
+| Brave et panne réelle du broker Docker | Réservation nº 2 confirmée avec un paiement simulé réussi pendant l’arrêt du conteneur. Après relance, `BookingConfirmed` version 1 observé sur le topic avec la clé `2` et l’identifiant `6439b1f2-479b-43cd-85e8-8765a18b2446`. |
+| Brave et rejeu du même message Kafka | Réservation nº 33, préférence activée. Le service a journalisé le doublon `8b02461a-f4f6-4f9b-bf39-c84fd15a517d` et l’API a conservé une seule ligne `SIMULATED` avec une tentative. |
+| Brave et désactivation de la préférence | Réservation nº 34, `SKIPPED` avec zéro tentative. |
+| Brave et panne du canal démo | Réservation nº 35, `FAILED` après trois tentatives. Booking est resté `CONFIRMED` et Payment `SUCCEEDED`. L’historique affichait l’échec. Bob ne pouvait lire aucune des trois entrées d’Alice. L’accès sans jeton a reçu HTTP 401 et l’URL interne directe a refusé le jeton d’Alice avec HTTP 401. |
+| Enveloppe Kafka invalide | Message de recette `{}` lu sur `ticketflow.booking.confirmed.v1.DLT`. |
+
+Le premier lecteur Kafka de la recette de reprise expirait avant de trouver le message. Une lecture directe a confirmé sa présence et la recette Brave est passée après correction du délai. Les tests ont utilisé le canal simulé. L’envoi réel, les rappels, les changements importants, la reprise complète du service Notification après arrêt et sa migration PostgreSQL restent à qualifier.
+
 ## Synthèse par événement FR-023 — 11 décembre 2026
 
 - Les suites d’Event, Booking et Payment totalisent **44 tests Maven réussis**. Elles vérifient le périmètre appliqué avant pagination, les réservations regroupées par statut, l’agrégation du registre de paiements et le refus en cas de source indisponible. Le build Angular et la vérification TypeScript passent.

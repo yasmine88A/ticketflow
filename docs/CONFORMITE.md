@@ -1,6 +1,6 @@
 # Matrice de conformité TicketFlow
 
-Audit de la branche projet-ticketflow-ui. Le cahier des charges fixe la cible. Les statuts reposent sur les contrôles serveur, les tests et les contrats identifiés. Les résultats exécutés figurent dans [VALIDATION.md](VALIDATION.md). Les noms de fichiers Java sont relatifs aux modules indiqués.
+Audit de la branche `feature/suite-ticketflow` issue de `projet-ticketflow-ui`. Le cahier des charges fixe la cible. Les statuts reposent sur les contrôles serveur, les tests et les contrats identifiés. Les résultats exécutés figurent dans [VALIDATION.md](VALIDATION.md). Les noms de fichiers Java sont relatifs aux modules indiqués.
 
 | Exigence | Statut | Code et preuves | Reste à livrer ou à valider |
 |---|---|---|---|
@@ -17,7 +17,7 @@ Audit de la branche projet-ticketflow-ui. Le cahier des charges fixe la cible. L
 | FR-011 Billets | Réalisée pour l’espace client | TicketService émet un code UUID v4 par place confirmée et expose le statut au propriétaire. TicketApiTests vérifie l’unicité et l’isolation. | Cadre de contrôle opérationnel si un acteur distinct doit vérifier un billet. |
 | FR-012 Annulation/remboursement | Réalisée en démonstration | CancellationService conserve les étapes. Event arbitre le délai et la restitution. Ticket invalide les codes et Payment enregistre le remboursement intégral simulé. Tests de propriété, de concurrence et de reprise. | Faire valider la politique de démonstration avant d’activer un mode réel. |
 | FR-013 Espace client | Partielle | Mes réservations, Paiement et Mes billets affichent états, dates et lieu. Les API filtrent le sujet, y compris sur accès direct. Suites Booking, Payment, Ticket et Edge Alice/Bob. | Consignes spécifiques à l’événement et recette d’accessibilité étendue. |
-| FR-014 Notifications | Manquante | Aucun consommateur Kafka ni adaptateur de notification. | Préférences, retries bornés, doublons et échec de canal isolé. |
+| FR-014 Notifications | Partielle | Booking persiste `BookingConfirmed` dans sa transaction. Notification Service déduplique et traite la confirmation selon la préférence du client, avec historique Angular et tentatives bornées en mode démo. Voir [la recette Kafka](KAFKA-BOOKING.md). | Rappels, changements importants, préférence par type et canal, adaptateurs réels et exploitation des échecs. |
 | FR-015 Assistant public | Manquante | Catalogue REST disponible, aucun orchestrateur ni outil MCP. | Recherche publique outillée, contrôle des réponses et indisponibilité. |
 | FR-016 Assistant personnel | Manquante | La lecture personnelle REST est protégée. Aucun appel depuis Telegram. | Liaison vérifiée, scopes et filtrage du propriétaire à chaque lecture. |
 | FR-017 Liaison Telegram | Manquante | Aucun code de liaison. | Usage unique, TTL, liaison et révocation côté serveur. |
@@ -39,7 +39,7 @@ Audit de la branche projet-ticketflow-ui. Le cahier des charges fixe la cible. L
 | Organisateur/gestionnaire | Partielle. Le rôle EVENT_MANAGER permet de lister les événements affectés et de lire leur synthèse. L’administrateur configure l’affectation. | Droits d’écriture par périmètre pour les opérations de gestion du catalogue. |
 | Support | Manquante. Actuator n’est pas un rôle métier. | Permissions minimales, diagnostic ciblé, accès personnel exceptionnel justifié et audité. |
 | Administrateur plateforme | Partielle. Compte catalogue-admin et CRUD Customer protégé. | Gestion des rôles et référentiels, séparation du compte issu du realm master. |
-| Paiement, billet, notification et suivi | Partielle. Payment et Ticket isolés, reprises persistantes, puis consultation par propriétaire. | Événements de domaine Kafka et notifications. |
+| Paiement, billet, notification et suivi | Partielle. Payment et Ticket isolés, reprises persistantes, puis consultation par propriétaire. Confirmation Kafka et historique de notification simulée. | Rappels, changements importants et envoi par canal configuré. |
 | Utilisateur Telegram | Manquante. Aucun webhook ni lien de compte. | Parcours public et lien vérifié pour les demandes personnelles. |
 | Fournisseurs | Manquante. Aucun adaptateur LLM, Telegram, paiement ou e-mail. | Adaptateurs qualifiés et configuration locale sans dépendance commerciale imposée. |
 
@@ -49,13 +49,13 @@ Audit de la branche projet-ticketflow-ui. Le cahier des charges fixe la cible. L
 |---|---|---|
 | Angular, Gateway, Eureka, Config | Partielle. Modules, BusinessRoutes, Config Server natif/local et JPAs des domaines. | Déploiement cohérent, séparation des accès internes, limites de débit et corrélation. |
 | OpenFeign et résilience | Partielle. Échanges de Booking vers Event, Ticket et Payment, et de Payment vers Booking, avec délais bornés, circuit et reprise persistante. | Qualification d’exploitation et couverture des échanges futurs. |
-| Données par domaine | Partielle. Bases H2 séparées et migrations Flyway pour Customer, Event, Booking, Payment et Ticket. Docker Compose Keycloak. | Recette PostgreSQL de l’ensemble et restauration des sauvegardes. |
+| Données par domaine | Partielle. Bases H2 séparées et migrations Flyway pour Customer, Event, Booking, Payment, Ticket et Notification. Docker Compose Keycloak. | Recette PostgreSQL de l’ensemble et restauration des sauvegardes. |
 | Contrats API | Partielle. DTO, OpenAPI JSON, erreurs HTTP, catalogue paginé, annulation idempotente et lecture privée du profil, des paiements et des billets. | Contrats des modules à venir, cohérence des filtres et validation des schémas. |
 | Identité et secrets | Partielle. Realm local, client public PKCE, JWT issuer/audience/sub et autorisations serveur. | Rôles métier détaillés, identités service, HTTPS, configuration des secrets hors environnement local. |
-| Kafka | Manquante. Aucun module producteur/consommateur ni broker Compose TicketFlow. | Topics versionnés, événements avec ID/corrélation, outbox, consommateurs idempotents, file d’échec et démo. |
+| Kafka | Partielle. Broker Docker dédié, topic de confirmation versionné, reprise de l’outbox et déduplication persistante, topic de rejet pour le consommateur. | Événements de modification et de rappel, suivi des échecs et délais en exploitation, sécurisation et qualification du broker cible. |
 | MCP et LLM | Manquante. Aucun serveur d’outils ni adaptateur. | Streamable HTTP privé, identité de service, allowlist et contrats bornés, contexte minimisé. |
 | Telegram | Manquante. Aucun webhook ni adaptateur de sortie. | Validation, liaison, quotas, reprise et tests de saisie. |
-| Docker et exploitation | Partielle. Compose Keycloak, Dockerfile Customer, lanceur Windows et santé locale. | Compose de bout en bout, réseaux et volumes, tests de reprise, profils démo et procédure de sauvegarde. |
+| Docker et exploitation | Partielle. Compose Keycloak et Kafka dédié, Dockerfile Customer, lanceur Windows et santé locale. | Compose de bout en bout, réseaux et volumes, tests de reprise en déploiement, profils démo et procédure de sauvegarde. |
 | Documentation et preuves | Partielle. README, OpenAPI, DEMONSTRATION et VALIDATION. | Diagramme du déploiement livré, recette complète et références de vérification par exigence. |
 
 ## Arbitrages et ordre de réalisation
@@ -65,3 +65,10 @@ Audit de la branche projet-ticketflow-ui. Le cahier des charges fixe la cible. L
 - Les réservations anciennes sans catégorie ou quantité restent des données historiques. Les rattacher automatiquement à un stock ou à un compte inventerait des données. Un organisateur n’hérite pas des droits du compte catalogue-admin.
 - À arbitrer avant le paiement réel ou les remboursements : règles de prix/taxes et d’annulation, délai de maintien après incident de paiement, politique de rétention, permissions support, périmètre des rapports, mode d’hébergement et fournisseurs.
 - Ordre par dépendances : (1) données et réservation temporaire avec reprise et contrat d’inventaire, (2) paiement simulé, confirmation et billets, (3) outbox Kafka et notifications, (4) enrichissements du catalogue, profils et permissions, (5) rapports, audit et santé, (6) annulation et remboursement, (7) assistant public puis personnel, MCP et Telegram, (8) accessibilité, Compose et recette finale. Le travail d’accessibilité s’applique aussi à chaque écran ajouté.
+
+## Reste à livrer en priorité
+
+1. Compléter FR-014 avec les rappels et changements importants, les préférences par type et canal et la gestion opérationnelle des échecs. Valider le choix des canaux réels et leur configuration.
+2. Pour FR-015 et FR-018, commencer par le catalogue public en lecture seule via MCP Streamable HTTP. Garder MCP privé, authentifier les services, borner et valider les appels via une liste d’outils autorisés, puis intégrer un adaptateur LLM interchangeable et vérifier les refus et le repli.
+3. Pour FR-016, FR-017 et FR-019, sécuriser le webhook Telegram via la Gateway et tester son authentification, le rejeu, la déduplication et les limites. Ajouter le code de liaison temporaire, à usage unique et révocable avant les lectures personnelles. Vérifier le propriétaire dans chaque outil. FR-024 reste conditionnelle à l’activation d’une mémoire avec une durée de conservation et une suppression utilisateur.
+4. Terminer les compléments catalogue, profil, permissions organisateur/support et audit. Qualifier le déploiement Compose PostgreSQL, les sauvegardes, les dépendances et l’accessibilité, puis rejouer la recette complète avec les rôles du cahier des charges.

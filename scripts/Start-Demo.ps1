@@ -2,6 +2,8 @@
 param(
     [switch]$SkipBuild,
     [switch]$SeedDemo,
+    [switch]$Notifications,
+    [string]$DataDirectory,
     [string]$HoldDuration = 'PT10M',
     [string]$JavaHome = $env:JAVA_HOME
 )
@@ -30,13 +32,15 @@ if (-not $SkipBuild) {
     try { npm.cmd run build; if ($LASTEXITCODE -ne 0) { throw 'Le build Angular a échoué.' } }
     finally { Pop-Location }
 }
-foreach ($port in @(4200,8080,8081,8082,8083,8084,8085,8761,8888)) {
+$ports = @(4200,8080,8081,8082,8083,8084,8085,8761,8888)
+if ($Notifications) { $ports += 8086 }
+foreach ($port in $ports) {
     if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) {
         throw "Le port $port est occupé. Arrêtez le service concerné avant de lancer cette pile."
     }
 }
 $runDir = Join-Path $projectRoot '.local-run'
-$dataDir = Join-Path $projectRoot '.local-data'
+$dataDir = if ($DataDirectory) { $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($DataDirectory) } else { Join-Path $projectRoot '.local-data' }
 New-Item -ItemType Directory -Path $runDir,$dataDir -Force | Out-Null
 $env:TICKETFLOW_DATA_DIR = $dataDir.Replace('\','/')
 $env:TICKETFLOW_CONFIG_DIR = 'file:' + (Join-Path $projectRoot 'infra\config-local').Replace('\','/')
@@ -44,6 +48,15 @@ $inventoryToken = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $
 $paymentToken = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir -Channel Payment
 $ticketToken = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir -Channel Ticket
 $reportToken = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir -Channel Report
+$bookingArgs = @("--ticketflow.booking.hold-duration=$HoldDuration")
+$notificationToken = $null
+if ($Notifications) {
+    $notificationToken = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir -Channel Notification
+    $bookingArgs += '--ticketflow.kafka.enabled=true'
+    if (-not $env:TICKETFLOW_KAFKA_BOOTSTRAP_SERVERS) {
+        $bookingArgs += '--spring.kafka.bootstrap-servers=localhost:29092'
+    }
+}
 docker compose -f infra/compose.keycloak.yml up -d --wait
 if ($LASTEXITCODE -ne 0) { throw 'Keycloak ne démarre pas. Vérifiez Docker Desktop.' }
 
@@ -63,7 +76,7 @@ function Start-ServiceJar([string]$Name, [string]$Jar, [string[]]$ExtraArgs = @(
     if (-not (Test-Path -LiteralPath $jarPath)) { throw "Jar absent : $jarPath. Relancez sans -SkipBuild." }
     $arguments = @('-Xms64m','-Xmx256m','-jar',('"' + $jarPath + '"')) + $ExtraArgs
     $previous = @{}
-    $tokenNames = @('TICKETFLOW_INVENTORY_TOKEN','TICKETFLOW_PAYMENT_TOKEN','TICKETFLOW_TICKET_TOKEN','TICKETFLOW_REPORT_TOKEN')
+    $tokenNames = @('TICKETFLOW_INVENTORY_TOKEN','TICKETFLOW_PAYMENT_TOKEN','TICKETFLOW_TICKET_TOKEN','TICKETFLOW_REPORT_TOKEN','TICKETFLOW_NOTIFICATION_TOKEN')
     try {
         foreach ($key in $tokenNames) {
             $previous[$key] = [Environment]::GetEnvironmentVariable($key)
@@ -92,15 +105,24 @@ Start-ServiceJar 'event-service' 'services\event-service\target\event-service-0.
 Wait-Http 'http://localhost:8082/actuator/health'
 Start-ServiceJar 'ticket-service' 'services\ticket-service\target\ticket-service-0.0.1-SNAPSHOT.jar' @() @{TICKETFLOW_TICKET_TOKEN=$ticketToken}
 Wait-Http 'http://localhost:8085/actuator/health'
-Start-ServiceJar 'booking-service' 'services\booking-service\target\booking-service-0.0.1-SNAPSHOT.jar' @("--ticketflow.booking.hold-duration=$HoldDuration") @{
+Start-ServiceJar 'booking-service' 'services\booking-service\target\booking-service-0.0.1-SNAPSHOT.jar' $bookingArgs @{
     TICKETFLOW_INVENTORY_TOKEN=$inventoryToken
     TICKETFLOW_PAYMENT_TOKEN=$paymentToken
     TICKETFLOW_TICKET_TOKEN=$ticketToken
     TICKETFLOW_REPORT_TOKEN=$reportToken
+    TICKETFLOW_NOTIFICATION_TOKEN=$notificationToken
 }
 Wait-Http 'http://localhost:8083/actuator/health'
 Start-ServiceJar 'payment-service' 'services\payment-service\target\payment-service-0.0.1-SNAPSHOT.jar' @('--spring.profiles.active=demo') @{TICKETFLOW_PAYMENT_TOKEN=$paymentToken}
 Wait-Http 'http://localhost:8084/actuator/health'
+if ($Notifications) {
+    $outageFile = $env:TICKETFLOW_DATA_DIR + '/notification-channel.offline'
+    Start-ServiceJar 'notification-service' 'services\notification-service\target\notification-service-0.0.1-SNAPSHOT.jar' @(
+        '--spring.profiles.active=demo',
+        ('"--ticketflow.notification.demo-outage-file=' + $outageFile + '"')
+    ) @{TICKETFLOW_NOTIFICATION_TOKEN=$notificationToken}
+    Wait-Http 'http://localhost:8086/actuator/health'
+}
 Start-ServiceJar 'gateway' 'services\gateway\target\api-gateway-0.0.1-SNAPSHOT.jar'
 Wait-Http 'http://localhost:8080/actuator/health'
 Wait-Http 'http://localhost:8080/api/v1/events'
