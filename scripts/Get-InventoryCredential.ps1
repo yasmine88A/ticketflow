@@ -1,6 +1,6 @@
 ﻿param(
     [Parameter(Mandatory)][string]$DataDirectory,
-    [ValidateSet('Inventory','Payment','Ticket','Report','Notification')][string]$Channel = 'Inventory'
+    [ValidateSet('Inventory','Payment','Ticket','Report','Notification','Mcp')][string]$Channel = 'Inventory'
 )
 $ErrorActionPreference = 'Stop'
 $name = 'TICKETFLOW_' + $Channel.ToUpperInvariant() + '_TOKEN'

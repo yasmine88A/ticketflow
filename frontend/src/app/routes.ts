@@ -12,11 +12,13 @@ import { ForbiddenComponent } from './pages/forbidden.component';
 import { CheckoutComponent } from './pages/checkout.component';
 import { TicketsComponent } from './pages/tickets.component';
 import { NotificationsComponent } from './pages/notifications.component';
+import { AssistantComponent } from './pages/assistant.component';
 
 export const routes: Routes = [
   { path: '', component: HomeComponent, title: 'TicketFlow — À vous de découvrir' },
   { path: 'evenements', component: CatalogueComponent, title: 'Le catalogue — TicketFlow' },
   { path: 'evenements/:id', component: EventComponent, title: 'Événement — TicketFlow' },
+  { path: 'assistant', component: AssistantComponent, title: 'Assistant du catalogue — TicketFlow' },
   { path: 'mes-reservations', component: BookingsComponent, canActivate: [authGuard], title: 'Mes réservations — TicketFlow' },
   { path: 'paiement/:id', component: CheckoutComponent, canActivate: [authGuard], title: 'Paiement — TicketFlow' },
   { path: 'mes-billets', component: TicketsComponent, canActivate: [authGuard], title: 'Mes billets — TicketFlow' },

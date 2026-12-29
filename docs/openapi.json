@@ -147,6 +147,53 @@
         }
       }
     },
+    "/api/v1/assistant/events": {
+      "get": {
+        "summary": "Rechercher les événements publiés avec l’assistant public",
+        "parameters": [{
+          "name": "q",
+          "in": "query",
+          "schema": { "type": "string", "maxLength": 100 },
+          "description": "Nom d’événement ou demande simple comme « Je cherche Atelier ». Vide pour les publications récentes."
+        }],
+        "responses": {
+          "200": {
+            "description": "De zéro à six événements publiés",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "maxItems": 6,
+                  "items": { "$ref": "#/components/schemas/AssistantEvent" }
+                }
+              }
+            }
+          },
+          "400": { "description": "Recherche trop longue" },
+          "503": { "description": "Catalogue momentanément indisponible" }
+        }
+      }
+    },
+    "/api/v1/assistant/events/{id}": {
+      "get": {
+        "summary": "Consulter la fiche d’un événement publié via l’assistant public",
+        "parameters": [{
+          "name": "id", "in": "path", "required": true,
+          "schema": { "type": "integer", "format": "int64", "minimum": 1 }
+        }],
+        "responses": {
+          "200": {
+            "description": "Fiche publique de l’événement",
+            "content": {
+              "application/json": { "schema": { "$ref": "#/components/schemas/AssistantEvent" } }
+            }
+          },
+          "400": { "description": "Identifiant invalide" },
+          "404": { "description": "Événement public introuvable" },
+          "503": { "description": "Catalogue momentanément indisponible" }
+        }
+      }
+    },
     "/api/v1/bookings": {
       "post": {
         "summary": "Bloquer des places temporairement (CUSTOMER)",
@@ -1182,6 +1229,20 @@
       }
     },
     "schemas": {
+      "AssistantEvent": {
+        "type": "object",
+        "required": ["id", "name", "startsAt", "venue", "category", "priceMad", "availability"],
+        "additionalProperties": false,
+        "properties": {
+          "id": { "type": "integer", "format": "int64" },
+          "name": { "type": "string" },
+          "startsAt": { "type": "string", "format": "date-time", "nullable": true },
+          "venue": { "type": "string", "nullable": true },
+          "category": { "type": "string", "nullable": true },
+          "priceMad": { "type": "number", "nullable": true },
+          "availability": { "type": "string", "enum": ["AVAILABLE", "SOLD_OUT", "UNAVAILABLE"] }
+        }
+      },
       "NotificationPreferences": {
         "type": "object",
         "required": ["confirmationsEnabled"],

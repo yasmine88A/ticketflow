@@ -1,0 +1,6 @@
+server:
+  address: 127.0.0.1
+  port: 8088
+ticketflow:
+  assistant:
+    mcp-url: http://127.0.0.1:8087

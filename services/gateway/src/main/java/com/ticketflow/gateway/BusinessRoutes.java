@@ -1,16 +1,24 @@
 package com.ticketflow.gateway;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.cloud.gateway.route.RouteLocator;
 import org.springframework.cloud.gateway.route.builder.RouteLocatorBuilder;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
 
 @Configuration
 public class BusinessRoutes {
     // Explicit routes complement the TP configuration; no discovery locator exposure.
     @Bean
-    RouteLocator explicitBusinessRouteLocator(RouteLocatorBuilder builder) {
+    RouteLocator explicitBusinessRouteLocator(RouteLocatorBuilder builder,
+            @Value("${ticketflow.gateway.assistant-url:http://127.0.0.1:8088}") String assistantUrl) {
         return builder.routes()
+                .route("assistant-public-v1", r -> r.path("/api/v1/assistant/events", "/api/v1/assistant/events/*")
+                        .and().method(HttpMethod.GET)
+                        .filters(filters -> filters.removeRequestHeader(HttpHeaders.AUTHORIZATION))
+                        .uri(assistantUrl))
                 .route("events-v1-and-tp", r -> r.path("/api/events", "/api/events/**",
                                 "/api/v1/events", "/api/v1/events/**")
                         .uri("lb://event-service"))

@@ -302,6 +302,106 @@ async function createReservableEvent(request: APIRequestContext, browser: Browse
   }
 }
 
+test('FR015 assistant public, brouillon invisible, catalogue inaccessible et reprise', async ({ page, request, browser }) => {
+  const dataDirectory = process.env['TICKETFLOW_FR015_DATA_DIR'];
+  test.skip(!dataDirectory, 'Activer la pile de démonstration dédiée à FR-015.');
+  if (!dataDirectory) throw new Error('Dossier de recette manquant.');
+  test.setTimeout(120000);
+  const suffix = 'FR015 atelier ' + Date.now();
+  const publicName = suffix + ' publié';
+  const draftName = suffix + ' brouillon';
+  const privateFixture = 'fixture-privee@example.invalid';
+  const startsAt = new Date(Date.now() + 86_400_000).toISOString();
+  const admin = await demoSession(browser, 'catalogue-admin', '/administration', '/api/v1/admin/events');
+  let publicId: number;
+  let draftId: number;
+  try {
+    const create = async (name: string) => {
+      const result = await request.post(gateway + '/api/v1/admin/events', { headers: admin.headers, data: {
+        name, startsAt, description: privateFixture, venue: 'Salle Horizon', category: 'Atelier', capacity: 2,
+        tiers: [{ label: 'Standard', unitPriceMad: 60, capacity: 2, maxPerOrder: 2 }]
+      } });
+      expect(result.status(), await result.text()).toBe(201);
+      return (await result.json()).event.id as number;
+    };
+    publicId = await create(publicName);
+    draftId = await create(draftName);
+    expect((await request.post(gateway + '/api/v1/admin/events/' + publicId + '/publish', { headers: admin.headers })).status()).toBe(200);
+    expect((await request.post(gateway + '/api/v1/assistant/events', { headers: admin.headers, data: {} })).status()).toBe(404);
+  } finally { await admin.context.close(); }
+
+  const assistantPath = '/api/v1/assistant/events';
+  await page.goto('/');
+  await page.getByRole('link', { name: 'Assistant', exact: true }).click();
+  await expect(page.getByRole('heading', { name: /Assistant du catalogue/ })).toBeVisible();
+  const search = async (query: string) => {
+    await page.getByRole('searchbox', { name: 'Votre recherche d’événement' }).fill(query);
+    const pending = page.waitForResponse(response => new URL(response.url()).pathname === assistantPath);
+    await page.getByRole('button', { name: 'Chercher', exact: true }).click();
+    return pending;
+  };
+  let response = await search('Je cherche ' + suffix);
+  expect(response.status()).toBe(200);
+  expect(response.request().headers()['authorization']).toBeUndefined();
+  expect((await response.json()).map((item: { id: number }) => item.id)).toEqual([publicId]);
+  await expect(page.getByText(draftName, { exact: true })).not.toBeVisible();
+  const detailResponse = page.waitForResponse(item => new URL(item.url()).pathname === assistantPath + '/' + publicId);
+  await page.getByRole('button', { name: 'Voir la fiche de ' + publicName }).click();
+  const detail = await detailResponse;
+  expect(detail.status()).toBe(200);
+  expect(await detail.json()).toEqual({
+    id: publicId, name: publicName, startsAt: expect.any(String), venue: 'Salle Horizon',
+    category: 'Atelier', priceMad: 60, availability: 'AVAILABLE'
+  });
+  await expect(page.getByRole('heading', { level: 2, name: publicName })).toBeVisible();
+  await expect(page.getByText('À partir de 60 MAD')).toBeVisible();
+  await expect(page.getByText(privateFixture)).not.toBeVisible();
+  expect((await request.get(gateway + assistantPath + '/' + draftId)).status()).toBe(404);
+  console.log(`Fiche publique ${publicId} et prix 60 MAD affichés. Brouillon ${draftId} absent et fiche HTTP 404.`);
+
+  response = await search('introuvable-' + randomUUID());
+  expect(response.status()).toBe(200);
+  expect(await response.json()).toEqual([]);
+  await expect(page.getByRole('status')).toContainText('Aucun événement publié ne correspond');
+  console.log('Recherche inconnue, HTTP 200 et message sans résultat.');
+
+  const bindUrl = 'http://127.0.0.1:8087/mcp';
+  const headers = { Accept: 'application/json, text/event-stream', 'Content-Type': 'application/json',
+    'MCP-Protocol-Version': '2025-11-25' };
+  const listTools = { jsonrpc: '2.0', id: 1, method: 'tools/list' };
+  expect((await request.post(bindUrl, { headers, data: listTools })).status()).toBe(401);
+  expect((await request.post(gateway + '/mcp', { headers, data: listTools })).status()).toBe(401);
+  const token = readFileSync(path.join(dataDirectory, 'mcp-token'), 'utf8').trim();
+  const mcpHeaders = { ...headers, Authorization: 'Bearer ' + token };
+  expect((await fetch(bindUrl, { method: 'POST', headers: { ...mcpHeaders, Origin: 'http://localhost:4200' },
+    body: JSON.stringify(listTools) })).status).toBe(403);
+  const toolsResponse = await fetch(bindUrl, { method: 'POST', headers: mcpHeaders, body: JSON.stringify(listTools) });
+  expect(toolsResponse.status).toBe(200);
+  const tools = (await toolsResponse.json()).result.tools;
+  expect(tools.map((tool: { name: string }) => tool.name).sort()).toEqual(['get_public_event', 'search_public_events']);
+  const rejected = await fetch(bindUrl, { method: 'POST', headers: mcpHeaders, body: JSON.stringify({
+    jsonrpc: '2.0', id: 2, method: 'tools/call', params: { name: 'search_public_events', arguments: { ownerSubject: 'fixture' } }
+  }) });
+  const rejectedCall = await rejected.json();
+  expect(rejectedCall.error !== undefined || rejectedCall.result?.isError === true).toBe(true);
+  console.log('MCP privé, accès anonyme et origine navigateur refusés, deux outils et schéma fermé vérifiés.');
+
+  const outage = path.join(dataDirectory, 'catalogue.offline');
+  writeFileSync(outage, '', { flag: 'wx' });
+  try {
+    response = await search(suffix);
+    expect(response.status()).toBe(503);
+    await expect(page.getByRole('alert')).toContainText('Le catalogue est momentanément indisponible');
+    expect((await request.get('http://localhost:8082/actuator/health')).status()).toBe(200);
+    console.log('Lien MCP–catalogue interrompu, HTTP 503 et message de panne dans Brave. Event Service reste démarré.');
+  } finally { unlinkSync(outage); }
+  response = await search(suffix);
+  expect(response.status()).toBe(200);
+  expect((await response.json()).map((item: { id: number }) => item.id)).toEqual([publicId]);
+  await expect(page.getByRole('button', { name: 'Voir la fiche de ' + publicName })).toBeVisible();
+  console.log('Retrait de la panne, même événement public retrouvé dans Brave.');
+});
+
 async function openCheckout(page: Page, eventId: number, quantity: number) {
   await page.goto('http://localhost:4200/evenements/' + eventId);
   if (quantity > 1) await page.getByLabel('Quantité', { exact: true }).fill(String(quantity));

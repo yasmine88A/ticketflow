@@ -1,5 +1,16 @@
 # Résultats de validation TicketFlow
 
+## FR-015 · Assistant public
+
+La pile de recette utilise les bases H2 de `.local-data/fr015-lab` et le realm Keycloak local. La procédure de démarrage, de panne et de reprise figure dans [ASSISTANT-PUBLIC.md](ASSISTANT-PUBLIC.md).
+
+- Les quatre modules Gateway, Event, Assistant et MCP compilent. Les suites existantes Gateway et Event totalisent **18 tests Maven réussis**.
+- Le build Angular et le contrôle TypeScript du scénario Playwright sont réussis. Un premier appel à Assistant a renvoyé HTTP 200 et trois publications de démo via MCP.
+- La recette finale dans Brave sans connexion a réussi. « Je cherche… » a ramené la publication nº 65 et sa fiche à 60 MAD. Le brouillon nº 66 est resté absent de la liste et sa fiche a reçu HTTP 404. La fiche transmise ne contenait ni la description de recette, ni les champs internes du catalogue. Sur le chemin de recherche, une écriture authentifiée a reçu HTTP 404.
+- Une recherche inconnue a reçu HTTP 200 avec une liste vide et le message attendu. Le serveur MCP a refusé l’accès anonyme (HTTP 401) et l’origine navigateur (HTTP 403). Avec l’identité de service, la liste contenait exactement les deux outils publics et l’argument hors schéma a été refusé.
+- L’arrêt forcé d’Event Service a bien provoqué HTTP 503 et le message d’indisponibilité dans Brave. Cette méthode a aussi fait disparaître une fixture fraîchement créée dans la seule base de recette. La vérification de reprise utilise donc un relais HTTP qui coupe l’accès au catalogue sans arrêter sa base.
+- Avec le relais coupé, Brave a affiché le message d’indisponibilité (HTTP 503) tandis qu’Event Service répondait encore à son contrôle de santé. Une fois le marqueur retiré, la recherche a renvoyé HTTP 200 et le même événement nº 65 était de nouveau visible.
+
 ## FR-014 · Confirmation et notifications
 
 Recette réalisée le 29 décembre 2026 avec Docker Desktop, Kafka 4.0.0, Brave sans fenêtre, le realm Keycloak local et les bases H2 dédiées dans `.local-data/fr014-lab`. Les commandes Windows, dont celles de démarrage et d’arrêt, figurent dans [KAFKA-BOOKING.md](KAFKA-BOOKING.md).

@@ -116,7 +116,7 @@ export const managementGuard: CanActivateFn = (_route, state) => {
 };
 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {
-  if (!request.url.startsWith('/api/')) return next(request);
+  if (!request.url.startsWith('/api/') || request.url.startsWith('/api/v1/assistant/')) return next(request);
   const auth = inject(AuthService);
   return from(auth.token()).pipe(switchMap(token =>
     next(token ? request.clone({ setHeaders: { Authorization: 'Bearer ' + token } }) : request)));

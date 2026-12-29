@@ -12,6 +12,7 @@ import { timeout } from 'rxjs';
       <a class="brand" routerLink="/" aria-label="TicketFlow, accueil"><span class="brand-icon" aria-hidden="true">t<span>f</span></span>Ticket<span>Flow</span><span class="brand-dot">®</span></a>
       <nav aria-label="Navigation principale">
         <a routerLink="/evenements" routerLinkActive="active">Les événements</a>
+        <a routerLink="/assistant" routerLinkActive="active">Assistant</a>
         <a routerLink="/mes-reservations" routerLinkActive="active">Mes réservations</a>
         @if (auth.connected()) {
           <a routerLink="/mes-billets" routerLinkActive="active">Mes billets</a>

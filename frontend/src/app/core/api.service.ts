@@ -97,6 +97,8 @@ export interface ReservationInput {
   quantity: number;
 }
 
+export type AssistantEvent = Pick<EventItem, 'id' | 'name' | 'startsAt' | 'venue' | 'category' | 'priceMad' | 'availability'>;
+
 export interface BookingNotice {
   bookingId: number;
   status: 'PENDING' | 'SIMULATED' | 'SKIPPED' | 'FAILED';
@@ -135,6 +137,8 @@ export class ApiService {
   private readonly adminPath = '/api/v1/admin/events';
   events(q = '', page = 0) { return this.http.get<EventItem[]>('/api/v1/events', { params: { q, page, size: 12 } }); }
   event(id: number) { return this.http.get<EventItem>('/api/v1/events/' + id); }
+  assistantSearch(q: string) { return this.http.get<AssistantEvent[]>('/api/v1/assistant/events', { params: { q } }); }
+  assistantEvent(id: number) { return this.http.get<AssistantEvent>('/api/v1/assistant/events/' + id); }
   reserve(input: ReservationInput, key: string) {
     return this.http.post<Booking>('/api/v1/bookings', input, { headers: { 'Idempotency-Key': key } });
   }

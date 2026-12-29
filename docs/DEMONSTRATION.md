@@ -17,6 +17,7 @@ Cette branche part du TP5 (e57523b). Elle relie le catalogue, l’administration
 - Les profils de démonstration activent le [paiement simulé et les billets](PAIEMENT-BILLETS.md). Chaque service a sa propre base et la confirmation convertit le blocage en places vendues.
 - L’inscription passe par Keycloak. **Mes réservations** permet d’annuler ses propres réservations sous la politique locale ci-dessous.
 - La démo FR-014 ajoute **Notifications** et le suivi des confirmations simulées. Utiliser [la recette Kafka et notifications](KAFKA-BOOKING.md) pour démarrer avec `-Notifications`.
+- La démo FR-015 ouvre **Assistant** aux visiteurs pour la recherche et les fiches publiques. Utiliser [la recette de l’assistant public](ASSISTANT-PUBLIC.md) pour démarrer avec `-Assistant`.
 
 Le catalogue affiche les informations de l’événement, son tarif de départ et la disponibilité. Les événements historiques gardent leur visibilité et leur identifiant. Une fiche historique sans tarifs configurés reste visible avec réservation indisponible.
 

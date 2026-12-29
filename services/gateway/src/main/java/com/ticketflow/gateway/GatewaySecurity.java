@@ -35,7 +35,8 @@ public class GatewaySecurity {
                         .pathMatchers(HttpMethod.OPTIONS, "/api/**").permitAll()
                         .pathMatchers("/actuator/health").permitAll()
                         .pathMatchers(HttpMethod.GET, "/api/events", "/api/events/*",
-                                "/api/v1/events", "/api/v1/events/*").permitAll()
+                                "/api/v1/events", "/api/v1/events/*",
+                                "/api/v1/assistant/events", "/api/v1/assistant/events/*").permitAll()
                         .pathMatchers("/api/**").authenticated()
                         .anyExchange().denyAll())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> {}))

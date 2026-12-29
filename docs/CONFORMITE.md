@@ -18,10 +18,10 @@ Audit de la branche `feature/suite-ticketflow` issue de `projet-ticketflow-ui`. 
 | FR-012 Annulation/remboursement | Réalisée en démonstration | CancellationService conserve les étapes. Event arbitre le délai et la restitution. Ticket invalide les codes et Payment enregistre le remboursement intégral simulé. Tests de propriété, de concurrence et de reprise. | Faire valider la politique de démonstration avant d’activer un mode réel. |
 | FR-013 Espace client | Partielle | Mes réservations, Paiement et Mes billets affichent états, dates et lieu. Les API filtrent le sujet, y compris sur accès direct. Suites Booking, Payment, Ticket et Edge Alice/Bob. | Consignes spécifiques à l’événement et recette d’accessibilité étendue. |
 | FR-014 Notifications | Partielle | Booking persiste `BookingConfirmed` dans sa transaction. Notification Service déduplique et traite la confirmation selon la préférence du client, avec historique Angular et tentatives bornées en mode démo. Voir [la recette Kafka](KAFKA-BOOKING.md). | Rappels, changements importants, préférence par type et canal, adaptateurs réels et exploitation des échecs. |
-| FR-015 Assistant public | Manquante | Catalogue REST disponible, aucun orchestrateur ni outil MCP. | Recherche publique outillée, contrôle des réponses et indisponibilité. |
+| FR-015 Assistant public | Partielle | Angular, Assistant Service et deux outils MCP privés assurent les recherches simples et les fiches publiées. Brave couvre la recherche avec et sans résultats, le brouillon refusé, la panne et la reprise. Voir [la recette FR-015](ASSISTANT-PUBLIC.md). | Étendre les formulations prises en charge et qualifier l’adaptateur LLM interchangeable prévu par le cahier des charges. |
 | FR-016 Assistant personnel | Manquante | La lecture personnelle REST est protégée. Aucun appel depuis Telegram. | Liaison vérifiée, scopes et filtrage du propriétaire à chaque lecture. |
 | FR-017 Liaison Telegram | Manquante | Aucun code de liaison. | Usage unique, TTL, liaison et révocation côté serveur. |
-| FR-018 Garde-fous agent | Manquante | Aucun agent, aucune validation de sa politique. | Outils autorisés en lecture, refus d’action directe et confirmation distincte si extension. |
+| FR-018 Garde-fous agent | Partielle | Assistant public déterministe, deux outils de lecture autorisés, arguments bornés et projection publique. | Valider les garde-fous sur les propositions d’un futur modèle et conserver la politique de lecture seule. |
 | FR-019 Webhooks Telegram | Manquante | Aucune route publique de webhook. | Secret, anti-rejeu, déduplication, taille bornée et repli. |
 | FR-020 Audit | Partielle | AdminEventController journalise action, sujet et événement. | Corrélation et horodatage cohérents, couverture des autres opérations, conservation contrôlée. |
 | FR-021 Santé/support | Partielle | Actuator et scripts de santé, logs de démarrage et test de panne. | Dispositif d’exploitation avec dépendances, métriques et permissions support. |
@@ -33,7 +33,7 @@ Audit de la branche `feature/suite-ticketflow` issue de `projet-ticketflow-ui`. 
 
 | Parcours ou acteur | Statut et preuve | Critère de clôture |
 |---|---|---|
-| Visiteur et découverte | Partielle. EventController et catalogue Angular publics, recherche texte, fiche publiée et tests directs. | Filtres, métadonnées et disponibilité complète. |
+| Visiteur et découverte | Partielle. EventController et catalogue Angular publics. L’assistant ajoute une recherche simple et une fiche publique via MCP. | Filtres, métadonnées et disponibilité complète, couverture de formulations plus larges. |
 | Client et compte | Partielle. Inscription et authentification PKCE avec création et lecture du profil par sujet vérifié. Recette Edge et tests JWT. | Modification des champs autorisés, fermeture et conservation. |
 | Client et réservation | Partielle. Réservation, paiement, billets, annulation et remboursement simulé sont disponibles dans Angular. | Consignes spécifiques et règles définitives pour le mode réel. |
 | Organisateur/gestionnaire | Partielle. Le rôle EVENT_MANAGER permet de lister les événements affectés et de lire leur synthèse. L’administrateur configure l’affectation. | Droits d’écriture par périmètre pour les opérations de gestion du catalogue. |
@@ -53,7 +53,7 @@ Audit de la branche `feature/suite-ticketflow` issue de `projet-ticketflow-ui`. 
 | Contrats API | Partielle. DTO, OpenAPI JSON, erreurs HTTP, catalogue paginé, annulation idempotente et lecture privée du profil, des paiements et des billets. | Contrats des modules à venir, cohérence des filtres et validation des schémas. |
 | Identité et secrets | Partielle. Realm local, client public PKCE, JWT issuer/audience/sub et autorisations serveur. | Rôles métier détaillés, identités service, HTTPS, configuration des secrets hors environnement local. |
 | Kafka | Partielle. Broker Docker dédié, topic de confirmation versionné, reprise de l’outbox et déduplication persistante, topic de rejet pour le consommateur. | Événements de modification et de rappel, suivi des échecs et délais en exploitation, sécurisation et qualification du broker cible. |
-| MCP et LLM | Manquante. Aucun serveur d’outils ni adaptateur. | Streamable HTTP privé, identité de service, allowlist et contrats bornés, contexte minimisé. |
+| MCP et LLM | Partielle. MCP Streamable HTTP local, identité de service dédiée, deux outils publics, schémas bornés et réponse structurée. | Qualifier l’adaptateur LLM, les garde-fous et le déploiement sur réseau privé. |
 | Telegram | Manquante. Aucun webhook ni adaptateur de sortie. | Validation, liaison, quotas, reprise et tests de saisie. |
 | Docker et exploitation | Partielle. Compose Keycloak et Kafka dédié, Dockerfile Customer, lanceur Windows et santé locale. | Compose de bout en bout, réseaux et volumes, tests de reprise en déploiement, profils démo et procédure de sauvegarde. |
 | Documentation et preuves | Partielle. README, OpenAPI, DEMONSTRATION et VALIDATION. | Diagramme du déploiement livré, recette complète et références de vérification par exigence. |
@@ -69,6 +69,6 @@ Audit de la branche `feature/suite-ticketflow` issue de `projet-ticketflow-ui`. 
 ## Reste à livrer en priorité
 
 1. Compléter FR-014 avec les rappels et changements importants, les préférences par type et canal et la gestion opérationnelle des échecs. Valider le choix des canaux réels et leur configuration.
-2. Pour FR-015 et FR-018, commencer par le catalogue public en lecture seule via MCP Streamable HTTP. Garder MCP privé, authentifier les services, borner et valider les appels via une liste d’outils autorisés, puis intégrer un adaptateur LLM interchangeable et vérifier les refus et le repli.
+2. Pour FR-015 et FR-018, étendre le parcours public avec l’adaptateur LLM interchangeable. Conserver la validation des propositions du modèle, les deux outils publics et le repli vérifiable en cas d’échec.
 3. Pour FR-016, FR-017 et FR-019, sécuriser le webhook Telegram via la Gateway et tester son authentification, le rejeu, la déduplication et les limites. Ajouter le code de liaison temporaire, à usage unique et révocable avant les lectures personnelles. Vérifier le propriétaire dans chaque outil. FR-024 reste conditionnelle à l’activation d’une mémoire avec une durée de conservation et une suppression utilisateur.
 4. Terminer les compléments catalogue, profil, permissions organisateur/support et audit. Qualifier le déploiement Compose PostgreSQL, les sauvegardes, les dépendances et l’accessibilité, puis rejouer la recette complète avec les rôles du cahier des charges.

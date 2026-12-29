@@ -3,6 +3,7 @@ param(
     [switch]$SkipBuild,
     [switch]$SeedDemo,
     [switch]$Notifications,
+    [switch]$Assistant,
     [string]$DataDirectory,
     [string]$HoldDuration = 'PT10M',
     [string]$JavaHome = $env:JAVA_HOME
@@ -34,6 +35,7 @@ if (-not $SkipBuild) {
 }
 $ports = @(4200,8080,8081,8082,8083,8084,8085,8761,8888)
 if ($Notifications) { $ports += 8086 }
+if ($Assistant) { $ports += @(8087,8088) }
 foreach ($port in $ports) {
     if (Get-NetTCPConnection -State Listen -LocalPort $port -ErrorAction SilentlyContinue) {
         throw "Le port $port est occupé. Arrêtez le service concerné avant de lancer cette pile."
@@ -76,7 +78,7 @@ function Start-ServiceJar([string]$Name, [string]$Jar, [string[]]$ExtraArgs = @(
     if (-not (Test-Path -LiteralPath $jarPath)) { throw "Jar absent : $jarPath. Relancez sans -SkipBuild." }
     $arguments = @('-Xms64m','-Xmx256m','-jar',('"' + $jarPath + '"')) + $ExtraArgs
     $previous = @{}
-    $tokenNames = @('TICKETFLOW_INVENTORY_TOKEN','TICKETFLOW_PAYMENT_TOKEN','TICKETFLOW_TICKET_TOKEN','TICKETFLOW_REPORT_TOKEN','TICKETFLOW_NOTIFICATION_TOKEN')
+    $tokenNames = @('TICKETFLOW_INVENTORY_TOKEN','TICKETFLOW_PAYMENT_TOKEN','TICKETFLOW_TICKET_TOKEN','TICKETFLOW_REPORT_TOKEN','TICKETFLOW_NOTIFICATION_TOKEN','TICKETFLOW_MCP_TOKEN')
     try {
         foreach ($key in $tokenNames) {
             $previous[$key] = [Environment]::GetEnvironmentVariable($key)
@@ -122,6 +124,13 @@ if ($Notifications) {
         ('"--ticketflow.notification.demo-outage-file=' + $outageFile + '"')
     ) @{TICKETFLOW_NOTIFICATION_TOKEN=$notificationToken}
     Wait-Http 'http://localhost:8086/actuator/health'
+}
+if ($Assistant) {
+    $mcpToken = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir -Channel Mcp
+    Start-ServiceJar 'mcp-tool-server' 'services\mcp-tool-server\target\mcp-tool-server-0.0.1-SNAPSHOT.jar' @() @{TICKETFLOW_MCP_TOKEN=$mcpToken}
+    Wait-Http 'http://127.0.0.1:8087/actuator/health'
+    Start-ServiceJar 'assistant-service' 'services\assistant-service\target\assistant-service-0.0.1-SNAPSHOT.jar' @() @{TICKETFLOW_MCP_TOKEN=$mcpToken}
+    Wait-Http 'http://127.0.0.1:8088/actuator/health'
 }
 Start-ServiceJar 'gateway' 'services\gateway\target\api-gateway-0.0.1-SNAPSHOT.jar'
 Wait-Http 'http://localhost:8080/actuator/health'
