@@ -4,11 +4,13 @@ param(
     [switch]$SeedDemo,
     [switch]$Notifications,
     [switch]$Assistant,
+    [switch]$TelegramDemo,
     [string]$DataDirectory,
     [string]$HoldDuration = 'PT10M',
     [string]$JavaHome = $env:JAVA_HOME
 )
 $ErrorActionPreference = 'Stop'
+if ($TelegramDemo) { $Assistant = $true }
 $projectRoot = Split-Path $PSScriptRoot -Parent
 Set-Location -LiteralPath $projectRoot
 if (-not $JavaHome) {
@@ -52,6 +54,12 @@ $ticketToken = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dat
 $reportToken = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir -Channel Report
 $bookingArgs = @("--ticketflow.booking.hold-duration=$HoldDuration")
 $notificationToken = $null
+$telegramBookingToken = $null
+$telegramWebhookToken = $null
+if ($TelegramDemo) {
+    $telegramBookingToken = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir -Channel TelegramBooking
+    $telegramWebhookToken = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir -Channel TelegramWebhook
+}
 if ($Notifications) {
     $notificationToken = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir -Channel Notification
     $bookingArgs += '--ticketflow.kafka.enabled=true'
@@ -78,7 +86,7 @@ function Start-ServiceJar([string]$Name, [string]$Jar, [string[]]$ExtraArgs = @(
     if (-not (Test-Path -LiteralPath $jarPath)) { throw "Jar absent : $jarPath. Relancez sans -SkipBuild." }
     $arguments = @('-Xms64m','-Xmx256m','-jar',('"' + $jarPath + '"')) + $ExtraArgs
     $previous = @{}
-    $tokenNames = @('TICKETFLOW_INVENTORY_TOKEN','TICKETFLOW_PAYMENT_TOKEN','TICKETFLOW_TICKET_TOKEN','TICKETFLOW_REPORT_TOKEN','TICKETFLOW_NOTIFICATION_TOKEN','TICKETFLOW_MCP_TOKEN','TICKETFLOW_LLM_API_KEY')
+    $tokenNames = @('TICKETFLOW_INVENTORY_TOKEN','TICKETFLOW_PAYMENT_TOKEN','TICKETFLOW_TICKET_TOKEN','TICKETFLOW_REPORT_TOKEN','TICKETFLOW_NOTIFICATION_TOKEN','TICKETFLOW_MCP_TOKEN','TICKETFLOW_LLM_API_KEY','TICKETFLOW_TELEGRAMBOOKING_TOKEN','TICKETFLOW_TELEGRAMWEBHOOK_TOKEN')
     try {
         foreach ($key in $tokenNames) {
             $previous[$key] = [Environment]::GetEnvironmentVariable($key)
@@ -114,6 +122,7 @@ Start-ServiceJar 'booking-service' 'services\booking-service\target\booking-serv
     TICKETFLOW_TICKET_TOKEN=$ticketToken
     TICKETFLOW_REPORT_TOKEN=$reportToken
     TICKETFLOW_NOTIFICATION_TOKEN=$notificationToken
+    TICKETFLOW_TELEGRAMBOOKING_TOKEN=$telegramBookingToken
 }
 Wait-Http 'http://localhost:8083/actuator/health'
 Start-ServiceJar 'payment-service' 'services\payment-service\target\payment-service-0.0.1-SNAPSHOT.jar' @('--spring.profiles.active=demo') @{TICKETFLOW_PAYMENT_TOKEN=$paymentToken}
@@ -130,9 +139,13 @@ if ($Assistant) {
     $mcpToken = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir -Channel Mcp
     Start-ServiceJar 'mcp-tool-server' 'services\mcp-tool-server\target\mcp-tool-server-0.0.1-SNAPSHOT.jar' @() @{TICKETFLOW_MCP_TOKEN=$mcpToken}
     Wait-Http 'http://127.0.0.1:8087/actuator/health'
-    Start-ServiceJar 'assistant-service' 'services\assistant-service\target\assistant-service-0.0.1-SNAPSHOT.jar' @() @{
+    $assistantArgs = @()
+    if ($TelegramDemo) { $assistantArgs += @('--ticketflow.telegram.enabled=true','--ticketflow.telegram.demo=true') }
+    Start-ServiceJar 'assistant-service' 'services\assistant-service\target\assistant-service-0.0.1-SNAPSHOT.jar' $assistantArgs @{
         TICKETFLOW_MCP_TOKEN=$mcpToken
         TICKETFLOW_LLM_API_KEY=$env:TICKETFLOW_LLM_API_KEY
+        TICKETFLOW_TELEGRAMBOOKING_TOKEN=$telegramBookingToken
+        TICKETFLOW_TELEGRAMWEBHOOK_TOKEN=$telegramWebhookToken
     }
     Wait-Http 'http://127.0.0.1:8088/actuator/health'
 }

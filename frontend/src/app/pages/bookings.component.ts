@@ -9,6 +9,7 @@ import { ApiService, Booking, bookingRejection, bookingStatus, errorMessage } fr
   template: `<section class="container page bookings-page">
     <span class="eyebrow">VOTRE ESPACE PERSONNEL</span><div class="section-heading"><h1>Mes réservations<span class="red">.</span></h1><a class="text-link" routerLink="/evenements">Explorer le catalogue ↗</a></div>
     <p class="page-description">Vos prochaines découvertes, au même endroit.</p>
+    <p><a class="text-link" routerLink="/mes-reservations/telegram">Lier Telegram ↗</a></p>
     @if (cancelError()) { <p class="notice notice-error" role="alert">{{ cancelError() }}</p> }
     @if (loading()) { <div class="loading-state" role="status"><span class="spinner"></span> Chargement de vos réservations…</div> }
     @else if (error()) { <div class="empty-state"><p class="notice notice-error" role="alert">{{ error() }}</p><button class="button button-outline" (click)="load()">Réessayer</button></div> }

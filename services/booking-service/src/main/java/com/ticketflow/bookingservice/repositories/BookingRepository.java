@@ -15,6 +15,7 @@ import java.util.Optional;
 
 public interface BookingRepository extends JpaRepository<Booking, Long> {
     List<Booking> findByOwnerSubjectOrderByIdDesc(String ownerSubject);
+    List<Booking> findTop10ByOwnerSubjectOrderByIdDesc(String ownerSubject);
     Optional<Booking> findByIdAndOwnerSubject(Long id, String ownerSubject);
     @Query("""
             select b from Booking b where b.id > :after and b.confirmedAt is not null

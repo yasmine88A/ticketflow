@@ -180,6 +180,55 @@
         }
       }
     },
+    "/api/v1/me/telegram": {
+      "get": {
+        "summary": "Vérifier la liaison Telegram du client connecté",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Statut courant", "content": { "application/json": { "schema": {
+            "type": "object", "required": ["linked", "demo"], "properties": {
+              "linked": { "type": "boolean" }, "demo": { "type": "boolean" }
+            }
+          } } } },
+          "401": { "description": "Session requise" }, "403": { "description": "Rôle client requis" },
+          "404": { "description": "Liaison Telegram désactivée" }
+        }
+      },
+      "delete": {
+        "summary": "Révoquer sa liaison et le code de liaison en attente",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "204": { "description": "Liaison et code supprimés" },
+          "401": { "description": "Session requise" }, "403": { "description": "Rôle client requis" } }
+      }
+    },
+    "/api/v1/me/telegram/link-code": {
+      "post": {
+        "summary": "Créer son code Telegram à usage unique, valable dix minutes",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "200": { "description": "Code à garder privé, remplace tout précédent code non utilisé",
+            "content": { "application/json": { "schema": { "type": "object", "required": ["value", "expiresAt"],
+              "properties": { "value": { "type": "string" }, "expiresAt": { "type": "string", "format": "date-time" } }
+            } } } },
+          "401": { "description": "Session requise" }, "403": { "description": "Rôle client requis" }
+        }
+      }
+    },
+    "/webhooks/telegram": {
+      "post": {
+        "summary": "Recevoir une mise à jour Telegram vérifiée",
+        "security": [],
+        "parameters": [{ "name": "X-Telegram-Bot-Api-Secret-Token", "in": "header", "required": true,
+          "schema": { "type": "string", "minLength": 32, "maxLength": 256 } }],
+        "requestBody": { "required": true, "description": "Objet Telegram Update, 16 Kio au maximum",
+          "content": { "application/json": { "schema": { "type": "object" } } } },
+        "responses": {
+          "200": { "description": "Accusé vide, instruction sendMessage en mode réel ou réponse simulée en démo" },
+          "400": { "description": "Objet JSON invalide" }, "401": { "description": "Secret absent ou incorrect" },
+          "413": { "description": "Corps trop volumineux" }
+        }
+      }
+    },
     "/api/v1/assistant/search": {
       "post": {
         "summary": "Poser une question publique ou affiner sa recherche",

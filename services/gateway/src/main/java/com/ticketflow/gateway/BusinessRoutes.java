@@ -24,6 +24,12 @@ public class BusinessRoutes {
                         .filters(filters -> filters.removeRequestHeader(HttpHeaders.AUTHORIZATION)
                                 .setRequestSize(org.springframework.util.unit.DataSize.ofKilobytes(4)))
                         .uri(assistantUrl))
+                .route("telegram-account-v1", r -> r.path("/api/v1/me/telegram", "/api/v1/me/telegram/link-code")
+                        .uri(assistantUrl))
+                .route("telegram-webhook", r -> r.path("/webhooks/telegram").and().method(HttpMethod.POST)
+                        .filters(filters -> filters.removeRequestHeader(HttpHeaders.AUTHORIZATION)
+                                .setRequestSize(org.springframework.util.unit.DataSize.ofKilobytes(16)))
+                        .uri(assistantUrl))
                 .route("events-v1-and-tp", r -> r.path("/api/events", "/api/events/**",
                                 "/api/v1/events", "/api/v1/events/**")
                         .uri("lb://event-service"))

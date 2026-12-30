@@ -1,5 +1,11 @@
 # Résultats de validation TicketFlow
 
+## FR-016 à FR-019 · Assistant personnel Telegram
+
+Le 30 décembre 2026, `FR019 Telegram` réussit dans Brave sans fenêtre avec de vraies sessions Keycloak Alice et Bob. Le webhook a été appelé sur la Gateway locale avec des mises à jour de démo. Le code généré dans Angular relie Alice et ne fonctionne qu’une fois. Alice retrouve sa réservation nº 33, Bob reçoit la même réponse que pour une référence inexistante. Demander d’annuler laisse la réservation temporaire. La révocation rend les lectures privées indisponibles pour cet identifiant de chat.
+
+Le mauvais secret reçoit HTTP 401, un corps de plus de 16 Kio reçoit HTTP 413 et un message de 300 caractères affiche la limite attendue. Le rejeu et l’update ancien reçoivent un accusé vide. L’API privée Booking refuse le jeton du client seul. Les trois tests `TelegramStoreTest` réussissent et couvrent le code expiré, le changement de code, la consommation concurrente et la révocation. Le script PowerShell appelle aussi avec succès la commande publique `/evenements` en démo. Aucun bot ni webhook HTTPS réel n’a été activé. [Procédure de recette](TELEGRAM.md)
+
 ## FR-015 · Heure du catalogue et formulations
 
 L’atelier nº 8 conserve l’instant `2027-01-03T18:00:00Z`. L’API catalogue renvoie désormais `2027-01-03T19:00` dans `startsAtLocal`, calculée en `Africa/Casablanca`. La conversion Windows a été relevée à 18:00 pour le même instant. Le filtre serveur après 18 h ne renvoie que le nº 8 à 80 DH. La carte et les fiches utilisent le champ local, sans conversion par la machine du visiteur.

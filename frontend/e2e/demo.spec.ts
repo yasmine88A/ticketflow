@@ -793,6 +793,76 @@ test('FR014-programmation rappel et changements par canal, rejeu et panne', asyn
   }
 });
 
+test('FR019 Telegram lie Alice et Bob et limite la lecture à leurs réservations', async ({ request, browser }) => {
+  const data = process.env['TICKETFLOW_TELEGRAM_DEMO_DATA_DIR'];
+  test.skip(!data, 'Démarrer avec -TelegramDemo et indiquer le dossier de données de recette.');
+  if (!data) return;
+  test.setTimeout(150000);
+  const secret = readFileSync(path.join(data, 'telegramwebhook-token'), 'utf8').trim();
+  const alice = await demoSession(browser, 'alice', '/mes-reservations', '/api/v1/me/bookings');
+  const bob = await demoSession(browser, 'bob', '/mes-reservations', '/api/v1/me/bookings');
+  const url = gateway + '/api/v1/me/telegram';
+  let updateId = Date.now() * 100;
+  const aliceChat = updateId + 30;
+  const bobChat = updateId + 31;
+  const buildUpdate = (chat: number, text: string, delaySeconds = 0) => ({
+    update_id: ++updateId,
+    message: { chat: { id: chat, type: 'private' }, from: { id: chat, is_bot: false },
+      date: Math.floor(Date.now() / 1000) - delaySeconds, text }
+  });
+  const webhook = (update: unknown, key = secret) => fetch(gateway + '/webhooks/telegram', {
+    method: 'POST', headers: { 'Content-Type': 'application/json', 'X-Telegram-Bot-Api-Secret-Token': key },
+    body: JSON.stringify(update)
+  });
+  const reply = async (chat: number, text: string) => {
+    const response = await webhook(buildUpdate(chat, text));
+    expect(response.status).toBe(200);
+    return (await response.json() as { reply: string }).reply;
+  };
+  try {
+    expect((await request.post(url + '/link-code')).status()).toBe(401);
+    const event = await createReservableEvent(request, browser);
+    const booking = await openCheckout(alice.page, event.id, 1);
+    await alice.page.goto('/mes-reservations');
+    await alice.page.getByRole('link', { name: 'Lier Telegram' }).click();
+    await expect(alice.page.getByText(/Mode démo/)).toBeVisible();
+    await alice.page.getByRole('button', { name: 'Générer un code' }).click();
+    const code = alice.page.locator('.link-code');
+    await expect(code).toBeVisible();
+    const command = (await code.textContent())!.trim();
+    const linkUpdate = buildUpdate(aliceChat, command);
+    expect((await webhook(linkUpdate, 'incorrect')).status).toBe(401);
+    const linked = await webhook(linkUpdate);
+    expect((await linked.json()).reply).toContain('Compte TicketFlow lié');
+    expect(await (await webhook(linkUpdate)).text()).toBe('');
+    expect(await reply(bobChat, command)).toContain('invalide');
+    await alice.page.getByRole('button', { name: 'Vérifier la liaison' }).click();
+    await expect(alice.page.getByText('Votre compte est lié.')).toBeVisible();
+    expect(await reply(aliceChat, '/reservations')).toContain(`Réservation n° ${booking.id}`);
+    expect(await reply(aliceChat, `/reservation ${booking.id}`)).toContain(event.name);
+    const bobCode = await (await request.post(url + '/link-code', { headers: bob.headers })).json();
+    expect(await reply(bobChat, '/start ' + bobCode.value)).toContain('Compte TicketFlow lié');
+    expect(await reply(bobChat, `/reservation ${booking.id}`)).toBe('Réservation introuvable dans votre compte.');
+    expect(await reply(bobChat, '/reservation 999999999999999999')).toBe('Réservation introuvable dans votre compte.');
+    expect(await reply(aliceChat, `annule la réservation ${booking.id}`)).toContain('en lecture seule');
+    expect((await (await request.get(gateway + '/api/v1/bookings/' + booking.id, { headers: alice.headers })).json()).status)
+      .toBe('TEMPORARY');
+    expect(await reply(aliceChat, 'x'.repeat(300))).toContain('256 caractères');
+    expect((await webhook(buildUpdate(aliceChat, 'x'.repeat(17000)))).status).toBe(413);
+    expect(await (await webhook(buildUpdate(aliceChat, '/reservations', 700))).text()).toBe('');
+    await alice.page.getByRole('button', { name: 'Révoquer la liaison et le code' }).click();
+    await expect(alice.page.getByText('Votre compte n’est pas lié.')).toBeVisible();
+    expect(await reply(aliceChat, '/reservations')).toContain('Liez votre compte');
+    expect((await request.get('http://localhost:8083/internal/assistant/bookings', { headers: alice.headers })).status()).toBe(401);
+    console.log(`FR019 réservation ${booking.id} : lecture Alice, réponse générique Bob, rejeu ignoré et révocation effective.`);
+  } finally {
+    await request.delete(url, { headers: alice.headers });
+    await request.delete(url, { headers: bob.headers });
+    await alice.context.close();
+    await bob.context.close();
+  }
+});
+
 test('simulation refusée et annulée, réussite, reprise des billets et isolation Alice/Bob', async ({ request, browser }) => {
   test.setTimeout(270000);
   const admin = await demoSession(browser, 'catalogue-admin', '/administration', '/api/v1/admin/events');

@@ -1,6 +1,6 @@
 ﻿param(
     [Parameter(Mandatory)][string]$DataDirectory,
-    [ValidateSet('Inventory','Payment','Ticket','Report','Notification','Mcp')][string]$Channel = 'Inventory'
+    [ValidateSet('Inventory','Payment','Ticket','Report','Notification','Mcp','TelegramBooking','TelegramWebhook')][string]$Channel = 'Inventory'
 )
 $ErrorActionPreference = 'Stop'
 $name = 'TICKETFLOW_' + $Channel.ToUpperInvariant() + '_TOKEN'
@@ -16,7 +16,9 @@ if (-not (Test-Path -LiteralPath $credentialFile)) {
     $randomBytes = New-Object byte[] 32
     try { $generator.GetBytes($randomBytes) }
     finally { $generator.Dispose() }
-    [System.IO.File]::WriteAllText($credentialFile, [Convert]::ToBase64String($randomBytes))
+    $value = [Convert]::ToBase64String($randomBytes)
+    if ($Channel -eq 'TelegramWebhook') { $value = $value.TrimEnd('=').Replace('+','-').Replace('/','_') }
+    [System.IO.File]::WriteAllText($credentialFile, $value)
 }
 $credential = (Get-Content -LiteralPath $credentialFile -Raw).Trim()
 if ($credential.Length -lt 32) { throw 'Token interne incomplet dans .local-data.' }

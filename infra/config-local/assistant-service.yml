@@ -1,8 +1,17 @@
 server:
   address: 127.0.0.1
   port: 8088
+spring:
+  datasource:
+    url: jdbc:h2:file:${TICKETFLOW_DATA_DIR:./.local-data}/assistant;DB_CLOSE_ON_EXIT=FALSE;WRITE_DELAY=0
+    username: sa
+    password: ""
 ticketflow:
   assistant:
     mcp-url: http://127.0.0.1:8087
     llm-url: ${TICKETFLOW_LLM_URL:}
     llm-model: ${TICKETFLOW_LLM_MODEL:}
+  telegram:
+    enabled: ${TICKETFLOW_TELEGRAM_ENABLED:false}
+    demo: ${TICKETFLOW_TELEGRAM_DEMO:false}
+    booking-url: ${TICKETFLOW_TELEGRAM_BOOKING_URL:http://127.0.0.1:8083}
