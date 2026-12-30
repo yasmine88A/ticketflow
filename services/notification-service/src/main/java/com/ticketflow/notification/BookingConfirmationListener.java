@@ -18,7 +18,7 @@ import org.springframework.util.backoff.FixedBackOff;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
-@Profile("demo")
+@Profile({"demo", "notifications-live"})
 class BookingConfirmationListener {
     private static final Logger log = LoggerFactory.getLogger(BookingConfirmationListener.class);
     private static final String TOPIC = "ticketflow.booking.confirmed.v1";

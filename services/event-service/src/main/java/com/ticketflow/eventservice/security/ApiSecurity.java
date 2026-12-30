@@ -42,6 +42,7 @@ public class ApiSecurity {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                 .requestMatchers("/actuator/health").permitAll()
+                .requestMatchers(org.springframework.http.HttpMethod.GET, "/internal/notifications/events/*").permitAll()
                 .requestMatchers(org.springframework.http.HttpMethod.PUT, "/internal/inventory/holds/*",
                         "/internal/inventory/holds/*/confirmations/*",
                         "/internal/inventory/holds/*/cancellation", "/internal/inventory/holds/*/release").permitAll()

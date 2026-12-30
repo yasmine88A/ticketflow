@@ -48,7 +48,9 @@ Recette réalisée le 29 décembre 2026 avec Docker Desktop, Kafka 4.0.0, Brave 
 | Brave et panne du canal démo | Réservation nº 35, `FAILED` après trois tentatives. Booking est resté `CONFIRMED` et Payment `SUCCEEDED`. L’historique affichait l’échec. Bob ne pouvait lire aucune des trois entrées d’Alice. L’accès sans jeton a reçu HTTP 401 et l’URL interne directe a refusé le jeton d’Alice avec HTTP 401. |
 | Enveloppe Kafka invalide | Message de recette `{}` lu sur `ticketflow.booking.confirmed.v1.DLT`. |
 
-Le premier lecteur Kafka de la recette de reprise expirait avant de trouver le message. Une lecture directe a confirmé sa présence et la recette Brave est passée après correction du délai. Les tests ont utilisé le canal simulé. L’envoi réel, les rappels, les changements importants, la reprise complète du service Notification après arrêt et sa migration PostgreSQL restent à qualifier.
+Le premier lecteur Kafka de la recette de reprise expirait avant de trouver le message. Une lecture directe a confirmé sa présence et la recette Brave est passée après correction du délai. Les tests ont utilisé le canal simulé. L’envoi réel, la reprise complète du service Notification après arrêt et sa migration PostgreSQL restent à qualifier.
+
+Le 30 décembre, les deux scénarios Brave `FR014-programmation` et `FR014-notifications` ont réussi avec le broker Docker isolé `ticketflow-suite-kafka`. Pour la réservation nº 3, un seul rappel est apparu dans TicketFlow. Le retrait a produit un e-mail simulé et la republication pendant la panne une seule alerte `FAILED` après trois tentatives. Pour la réservation nº 4, le rejeu du même message Kafka a laissé une confirmation unique. La préférence désactivée a donné `SKIPPED` sans tentative pour le nº 5. La panne du canal a laissé le paiement réussi et la réservation nº 6 confirmée après trois tentatives en échec. L’historique est resté isolé entre Alice et Bob. Le premier rejeu a nécessité d’augmenter le délai du lecteur Kafka. Le build Maven ciblé a exécuté 17 tests Event et 19 tests Booking sans échec. Le build Angular a réussi.
 
 ## Synthèse par événement FR-023 — 11 décembre 2026
 

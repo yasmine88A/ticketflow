@@ -112,14 +112,28 @@ export interface AssistantTurn {
 }
 
 export interface BookingNotice {
+  id: string;
   bookingId: number;
-  status: 'PENDING' | 'SIMULATED' | 'SKIPPED' | 'FAILED';
+  status: 'PENDING' | 'SIMULATED' | 'DELIVERED' | 'SKIPPED' | 'FAILED';
   attempts: number;
   updatedAt: string;
+  kind: NotificationKind;
+  channel: NotificationChannel;
+  message: string;
+}
+
+export type NotificationKind = 'CONFIRMATION' | 'REMINDER' | 'CHANGE';
+export type NotificationChannel = 'IN_APP' | 'EMAIL';
+
+export interface ChannelPreference {
+  kind: NotificationKind;
+  channel: NotificationChannel;
+  enabled: boolean;
 }
 
 export interface NotificationPreferences {
   confirmationsEnabled: boolean;
+  channels: ChannelPreference[];
 }
 
 export const bookingStatus: Record<Booking['status'], string> = {
@@ -171,8 +185,8 @@ export class ApiService {
   }
   bookingNotifications() { return this.http.get<BookingNotice[]>('/api/v1/me/notifications'); }
   notificationPreferences() { return this.http.get<NotificationPreferences>('/api/v1/me/notification-preferences'); }
-  saveNotificationPreferences(confirmationsEnabled: boolean) {
-    return this.http.put<NotificationPreferences>('/api/v1/me/notification-preferences', { confirmationsEnabled });
+  saveNotificationPreferences(preferences: NotificationPreferences) {
+    return this.http.put<NotificationPreferences>('/api/v1/me/notification-preferences', preferences);
   }
   adminEvents(page: number) {
     return this.http.get<AdminEventPage>(this.adminPath, { params: { page } });

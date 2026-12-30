@@ -103,6 +103,7 @@ if ($SeedDemo) { $eventArgs += '--ticketflow.demo.seed=true' }
 Start-ServiceJar 'event-service' 'services\event-service\target\event-service-0.0.1-SNAPSHOT.jar' $eventArgs @{
     TICKETFLOW_INVENTORY_TOKEN=$inventoryToken
     TICKETFLOW_REPORT_TOKEN=$reportToken
+    TICKETFLOW_NOTIFICATION_TOKEN=$notificationToken
 }
 Wait-Http 'http://localhost:8082/actuator/health'
 Start-ServiceJar 'ticket-service' 'services\ticket-service\target\ticket-service-0.0.1-SNAPSHOT.jar' @() @{TICKETFLOW_TICKET_TOKEN=$ticketToken}

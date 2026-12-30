@@ -12,3 +12,6 @@ spring:
           booking-service:
             connectTimeout: 1500
             readTimeout: 2000
+          event-service:
+            connectTimeout: 1500
+            readTimeout: 2000

@@ -16,24 +16,26 @@ import org.springframework.transaction.support.TransactionTemplate;
 import static com.ticketflow.notification.NotificationStore.Status.*;
 
 @Component
-@Profile("demo")
+@Profile({"demo", "notifications-live"})
 class NotificationWorker {
     private static final Logger log = LoggerFactory.getLogger(NotificationWorker.class);
     private static final int MAX_ATTEMPTS = 3;
 
     private final NotificationStore store;
+    private final DeliveryStore delivery;
     private final BookingRecipientClient bookings;
     private final TransactionTemplate transaction;
     private final String token;
     private final Path outageFile;
 
-    NotificationWorker(NotificationStore store, BookingRecipientClient bookings, TransactionTemplate transaction,
+    NotificationWorker(NotificationStore store, DeliveryStore delivery, BookingRecipientClient bookings, TransactionTemplate transaction,
             @Value("${TICKETFLOW_NOTIFICATION_TOKEN:}") String token,
             @Value("${ticketflow.notification.demo-outage-file:}") String outageFile) {
         if (token.length() < 32) {
             throw new IllegalStateException("Identité interne Notification Service requise.");
         }
         this.store = store;
+        this.delivery = delivery;
         this.bookings = bookings;
         this.transaction = transaction;
         this.token = token;
@@ -66,6 +68,10 @@ class NotificationWorker {
         }
 
         Instant now = Instant.now();
+        if (delivery.enabled(owner, DeliveryStore.Kind.CONFIRMATION, DeliveryStore.Channel.EMAIL)) {
+            delivery.enqueue("", job.bookingId(), job.eventId(), owner, DeliveryStore.Kind.CONFIRMATION,
+                    DeliveryStore.Channel.EMAIL, "Votre réservation est confirmée.", null);
+        }
         if (!store.confirmationsEnabled(owner)) {
             store.record(id, owner, SKIPPED, job.attempts(), now, now, null);
         } else if (outageFile != null && Files.exists(outageFile)) {

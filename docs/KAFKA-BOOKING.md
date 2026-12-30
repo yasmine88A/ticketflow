@@ -1,5 +1,31 @@
 # FR-014 · Confirmation Kafka et notification simulée
 
+## Rappels, alertes et canaux
+
+Dans **Notifications**, chaque compte peut choisir les confirmations, rappels et changements importants pour TicketFlow et/ou l’e-mail. Toutes les options sont désactivées par défaut. Les e-mails du mode démo apparaissent uniquement dans l’historique.
+
+Le rappel standard concerne les réservations confirmées dans les 24 heures précédant le début d’un événement publié. Le délai se règle avec `ticketflow.notification.reminder-lead`. L’alerte porte sur le retrait, la fermeture, la republication ou une date ou un lieu modifié. Notification Service compare l’état avec son dernier relevé, initialisé depuis les informations confirmées de Booking. Il relit le périmètre via les API internes protégées d’Event et de Booking. Un aller-retour entièrement compris entre deux relevés peut passer inaperçu.
+
+Chaque combinaison réservation, changement ou horaire, type et canal a une clé unique. La préférence est relue avant l’envoi. Une annulation empêche les rappels encore en attente. Une panne entraîne au plus trois tentatives et ne modifie aucune réservation. En local, le fichier `notification-channel.offline` du dossier de données permet de provoquer la panne. Le lancement `-Notifications` active toujours le profil `demo`.
+
+Pour un déploiement réel séparé, Notification Service peut tourner avec `notifications-live`. Configurer `TICKETFLOW_EMAIL_DELIVERY_URL` sur un relais HTTPS qui accepte un POST JSON `{to, subject, text}` et honore `Idempotency-Key`. Fournir `TICKETFLOW_EMAIL_DELIVERY_TOKEN` au processus Notification uniquement. L’adresse provient d’un jeton authentifié avec `email_verified=true` lors de l’enregistrement des préférences. Le canal ne contacte pas le relais en profil `demo`, même si l’URL est configurée.
+
+## Recette des nouveaux canaux
+
+Le laboratoire de la suite peut isoler son broker de celui de la recette historique. Dans PowerShell, depuis la racine, avec Docker Desktop ouvert :
+
+```powershell
+$env:TICKETFLOW_KAFKA_HOST_PORT = '29093'
+$env:TICKETFLOW_KAFKA_BOOTSTRAP_SERVERS = 'localhost:29093'
+docker compose -p ticketflow-suite-kafka -f infra/compose.kafka.yml up -d --wait
+foreach ($topic in 'ticketflow.booking.confirmed.v1', 'ticketflow.booking.confirmed.v1.DLT') {
+    docker compose -p ticketflow-suite-kafka -f infra/compose.kafka.yml exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic $topic --partitions 3 --replication-factor 1
+}
+.\scripts\Start-Demo.ps1 -SeedDemo -Assistant -Notifications -DataDirectory '.local-data/fr015-filters-lab'
+```
+
+Dans Brave, connectez Alice, activez **Rappel · Dans TicketFlow** et **Changement important · E-mail** dans **Notifications**, puis confirmez une réservation pour un événement publié qui commence dans moins de 24 h. Actualisez l’historique pour voir le rappel unique. Dépubliez ensuite cet événement avec `catalogue-admin`, puis revenez sur Alice pour observer l’e-mail simulé. Si le marqueur de panne est présent à la republication, l’historique indique l’échec au terme des trois tentatives. La recette automatisée retire ce marqueur après son passage.
+
 Booking insère `BookingConfirmed` dans `booking_confirmation_outbox` au sein de la transaction qui confirme la réservation. Un relais indépendant attend l’accusé du broker avant de marquer la publication. Si Kafka est arrêté, les confirmations et paiements continuent. Une interruption après l’accusé peut provoquer un rejeu portant le même identifiant. Les confirmations antérieures à la migration restent historiques.
 
 Le topic `ticketflow.booking.confirmed.v1` reçoit une clé Kafka égale à la référence de réservation. L’enveloppe JSON contient `id`, `type` (`BookingConfirmed`), `schemaVersion` (1), `occurredAt` (UTC), `aggregateId`, `correlationId` et `payload.eventId`. Aucun nom, e-mail ou jeton n’est publié.

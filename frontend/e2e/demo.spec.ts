@@ -587,14 +587,14 @@ async function openCheckout(page: Page, eventId: number, quantity: number) {
 }
 
 const confirmedTopic = 'ticketflow.booking.confirmed.v1';
-const kafkaCompose = ['compose', '-p', 'ticketflow-kafka', '-f',
+const kafkaCompose = ['compose', '-p', process.env['TICKETFLOW_KAFKA_TEST_PROJECT'] ?? 'ticketflow-kafka', '-f',
   path.resolve(__dirname, '../../infra/compose.kafka.yml')];
 
 function bookingConfirmation(bookingId: number): Record<string, unknown> | undefined {
   const result = spawnSync('docker.exe', [...kafkaCompose, 'exec', '-T', 'kafka',
     '/opt/kafka/bin/kafka-console-consumer.sh', '--bootstrap-server', 'kafka:9092',
     '--topic', confirmedTopic, '--from-beginning', '--timeout-ms', '8500',
-    '--property', 'print.key=true'], { encoding: 'utf8', timeout: 25000 });
+    '--property', 'print.key=true'], { encoding: 'utf8', timeout: 80000 });
   if (result.error) throw result.error;
   if (result.status !== 0 && !result.stderr.includes('TimeoutException')) throw new Error(result.stderr);
   const prefix = bookingId + '\t';
@@ -638,7 +638,7 @@ test('FR014-outbox confirme pendant la panne et publie après le retour de Kafka
 });
 
 test('FR014-notifications respecte les préférences, les doublons et une panne du canal', async ({ request, browser }) => {
-  test.setTimeout(180000);
+  test.setTimeout(260000);
   const outage = process.env['TICKETFLOW_NOTIFICATION_OUTAGE_FILE'];
   test.skip(!outage, 'Activer le laboratoire Kafka dédié à FR-014.');
   if (!outage) throw new Error('Définissez le marqueur de panne dans le dossier de données de recette.');
@@ -676,7 +676,7 @@ test('FR014-notifications respecte les préférences, les doublons et une panne 
     execFileSync('docker.exe', [...kafkaCompose, 'exec', '-T', 'kafka',
       '/opt/kafka/bin/kafka-console-producer.sh', '--bootstrap-server', 'kafka:9092',
       '--topic', confirmedTopic, '--property', 'parse.key=true', '--sync'],
-      { input: delivered + '\t' + JSON.stringify(original) + '\n', encoding: 'utf8', timeout: 30000 });
+      { input: delivered + '\t' + JSON.stringify(original) + '\n', encoding: 'utf8', timeout: 80000 });
     const serviceLog = path.resolve(__dirname, '../../.local-run/notification-service.log');
     await expect.poll(() => readFileSync(serviceLog, 'utf8'), { timeout: 25000 })
       .toContain('Confirmation Kafka déjà enregistrée ' + original?.['id']);
@@ -726,6 +726,72 @@ function ticketProcess(action: 'Start' | 'Stop') {
     });
   } finally { closeSync(log); }
 }
+
+test('FR014-programmation rappel et changements par canal, rejeu et panne', async ({ request, browser }) => {
+  const outage = process.env['TICKETFLOW_NOTIFICATION_OUTAGE_FILE'];
+  test.skip(!outage, 'Activer le laboratoire de notifications.');
+  if (!outage) throw new Error('Marqueur de panne manquant.');
+  test.setTimeout(170000);
+  const alice = await demoSession(browser, 'alice', '/mes-reservations', '/api/v1/me/bookings');
+  const bob = await demoSession(browser, 'bob', '/mes-reservations', '/api/v1/me/bookings');
+  const admin = await demoSession(browser, 'catalogue-admin', '/administration', '/api/v1/admin/events');
+  const prefsUrl = gateway + '/api/v1/me/notification-preferences';
+  const noticesUrl = gateway + '/api/v1/me/notifications';
+  type Delivery = { id: string; bookingId: number; kind: string; channel: string; status: string; attempts: number };
+  const original = await (await request.get(prefsUrl, { headers: alice.headers })).json();
+  try {
+    await alice.page.goto('/mes-notifications');
+    await alice.page.getByLabel(/Recevoir les confirmations de réservation/).check();
+    await alice.page.getByLabel('Rappel · Dans TicketFlow').check();
+    await alice.page.getByLabel('Rappel · E-mail', { exact: true }).uncheck();
+    await alice.page.getByLabel('Changement important · E-mail', { exact: true }).check();
+    await alice.page.getByLabel('Changement important · Dans TicketFlow').uncheck();
+    await alice.page.getByRole('button', { name: 'Enregistrer mes préférences' }).click();
+    await expect(alice.page.getByRole('status')).toContainText('Préférences enregistrées.');
+    const event = await publishedEvent(request, admin.headers, new Date(Date.now() + 3 * 3_600_000), 60, 'FR014 rappel ' + Date.now());
+    const booking = await openCheckout(alice.page, event.id, 1);
+    await alice.page.getByRole('button', { name: 'Simuler une réussite' }).click();
+    await expect(alice.page.getByText('Paiement simulé réussi', { exact: true })).toBeVisible();
+    const own = async () => {
+      const response = await request.get(noticesUrl, { headers: alice.headers });
+      expect(response.status()).toBe(200);
+      return ((await response.json()) as Delivery[]).filter(row => row.bookingId === booking.id);
+    };
+    const ofKind = async (kind: string) => (await own()).filter(row => row.kind === kind);
+    await expect.poll(() => ofKind('REMINDER'), { timeout: 30000 }).toEqual([
+      expect.objectContaining({ channel: 'IN_APP', status: 'SIMULATED', attempts: 1 })
+    ]);
+    const unpublish = await request.post(gateway + '/api/v1/admin/events/' + event.id + '/unpublish', { headers: admin.headers });
+    expect(unpublish.status()).toBe(200);
+    await expect.poll(() => ofKind('CHANGE'), { timeout: 30000 }).toEqual([
+      expect.objectContaining({ channel: 'EMAIL', status: 'SIMULATED', attempts: 1 })
+    ]);
+    writeFileSync(outage, '', { flag: 'wx' });
+    try {
+      expect((await request.post(gateway + '/api/v1/admin/events/' + event.id + '/publish', { headers: admin.headers })).status()).toBe(200);
+      await expect.poll(() => ofKind('CHANGE'), { timeout: 38000 }).toEqual([
+        expect.objectContaining({ channel: 'EMAIL', status: 'FAILED', attempts: 3 }),
+        expect.objectContaining({ channel: 'EMAIL', status: 'SIMULATED', attempts: 1 })
+      ]);
+    } finally { unlinkSync(outage); }
+    await expect.poll(() => ofKind('CONFIRMATION'), { timeout: 15000 }).toEqual([
+      expect.objectContaining({ channel: 'IN_APP', status: 'SIMULATED', attempts: 1 })
+    ]);
+    expect(await ofKind('REMINDER')).toHaveLength(1);
+    expect(await ofKind('CHANGE')).toHaveLength(2);
+    const others = await request.get(noticesUrl, { headers: bob.headers });
+    expect(others.status()).toBe(200);
+    expect(((await others.json()) as Delivery[]).some(row => row.bookingId === booking.id)).toBe(false);
+    const bookingState = await request.get(gateway + '/api/v1/bookings/' + booking.id, { headers: alice.headers });
+    expect((await bookingState.json()).status).toBe('CONFIRMED');
+    console.log(`FR014 réservation ${booking.id} : rappel unique dans TicketFlow, retrait par e-mail simulé, republication en échec après trois tentatives, réservation toujours confirmée.`);
+  } finally {
+    await request.put(prefsUrl, { headers: alice.headers, data: original });
+    await alice.context.close();
+    await bob.context.close();
+    await admin.context.close();
+  }
+});
 
 test('simulation refusée et annulée, réussite, reprise des billets et isolation Alice/Bob', async ({ request, browser }) => {
   test.setTimeout(270000);

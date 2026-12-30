@@ -1151,7 +1151,7 @@
     },
     "/api/v1/me/notifications": {
       "get": {
-        "summary": "Lister ses 50 dernières confirmations de réservation traitées ou en cours",
+        "summary": "Lister ses 50 dernières notifications traitées ou en cours",
         "description": "Lecture privée, triée par traitement le plus récent. Le mode démo ne contacte aucun canal externe.",
         "security": [{ "bearerAuth": [] }],
         "responses": {
@@ -1164,10 +1164,14 @@
                   "maxItems": 50,
                   "items": {
                     "type": "object",
-                    "required": ["bookingId", "status", "attempts", "updatedAt"],
+                    "required": ["id", "bookingId", "status", "attempts", "updatedAt", "kind", "channel", "message"],
                     "properties": {
+                      "id": { "type": "string", "format": "uuid" },
                       "bookingId": { "type": "integer", "format": "int64" },
-                      "status": { "type": "string", "enum": ["PENDING", "SIMULATED", "SKIPPED", "FAILED"] },
+                      "status": { "type": "string", "enum": ["PENDING", "SIMULATED", "DELIVERED", "SKIPPED", "FAILED"] },
+                      "kind": { "type": "string", "enum": ["CONFIRMATION", "REMINDER", "CHANGE"] },
+                      "channel": { "type": "string", "enum": ["IN_APP", "EMAIL"] },
+                      "message": { "type": "string" },
                       "attempts": { "type": "integer", "minimum": 0 },
                       "updatedAt": { "type": "string", "format": "date-time" }
                     }
@@ -1328,7 +1332,23 @@
       "NotificationPreferences": {
         "type": "object",
         "required": ["confirmationsEnabled"],
-        "properties": { "confirmationsEnabled": { "type": "boolean" } }
+        "properties": {
+          "confirmationsEnabled": { "type": "boolean", "description": "Confirmations dans TicketFlow." },
+          "channels": {
+            "type": "array",
+            "maxItems": 5,
+            "description": "Options par type et canal. Chaque combinaison est unique. Les confirmations dans TicketFlow utilisent confirmationsEnabled.",
+            "items": {
+              "type": "object",
+              "required": ["kind", "channel", "enabled"],
+              "properties": {
+                "kind": { "type": "string", "enum": ["CONFIRMATION", "REMINDER", "CHANGE"] },
+                "channel": { "type": "string", "enum": ["IN_APP", "EMAIL"] },
+                "enabled": { "type": "boolean" }
+              }
+            }
+          }
+        }
       },
       "Event": {
         "type": "object",

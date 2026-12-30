@@ -80,14 +80,20 @@ class NotificationStore {
 
     List<Notice> history(String owner) {
         return jdbc.query("""
-                select booking_id, status, attempts, updated_at from booking_confirmation_notification
-                where owner_subject = ? order by updated_at desc, booking_id desc limit 50
-                """, NotificationStore::notice, owner);
+                select * from (
+                    select event_message_id as id, booking_id, status, attempts, updated_at,
+                           'CONFIRMATION' as kind, 'IN_APP' as channel, '' as message
+                    from booking_confirmation_notification where owner_subject = ?
+                    union all
+                    select id, booking_id, status, attempts, updated_at, kind, channel, message
+                    from notification_delivery where owner_subject = ?
+                ) as history order by updated_at desc, booking_id desc limit 50
+                """, NotificationStore::notice, owner, owner);
     }
 
     private static Notice notice(ResultSet row, int number) throws SQLException {
-        return new Notice(row.getLong(1), Status.valueOf(row.getString(2)), row.getInt(3),
-                row.getObject(4, OffsetDateTime.class).toInstant());
+        return new Notice(row.getObject(1, UUID.class), row.getLong(2), Status.valueOf(row.getString(3)), row.getInt(4),
+                row.getObject(5, OffsetDateTime.class).toInstant(), row.getString(6), row.getString(7), row.getString(8));
     }
 
     private static OffsetDateTime timestamp(Instant value) {
@@ -96,6 +102,7 @@ class NotificationStore {
 
     record Confirmation(UUID id, long bookingId, long eventId, UUID correlationId, Instant occurredAt) {}
     record Job(long bookingId, long eventId, String owner, int attempts) {}
-    record Notice(long bookingId, Status status, int attempts, Instant updatedAt) {}
-    enum Status { PENDING, SIMULATED, SKIPPED, FAILED }
+    record Notice(UUID id, long bookingId, Status status, int attempts, Instant updatedAt,
+                  String kind, String channel, String message) {}
+    enum Status { PENDING, SIMULATED, DELIVERED, SKIPPED, FAILED }
 }
