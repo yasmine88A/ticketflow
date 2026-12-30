@@ -347,7 +347,7 @@ test('FR015 assistant public, brouillon invisible, catalogue inaccessible et rep
   expect(detail.status()).toBe(200);
   expect(await detail.json()).toEqual({
     id: publicId, name: publicName, startsAt: expect.any(String), venue: 'Salle Horizon',
-    category: 'Atelier', priceMad: 60, availability: 'AVAILABLE', city: null
+    category: 'Atelier', priceMad: 60, availability: 'AVAILABLE', city: null, startsAtLocal: expect.any(String)
   });
   await expect(page.getByRole('heading', { level: 2, name: publicName })).toBeVisible();
   await expect(page.getByRole('region', { name: publicName }).getByText('À partir de 60 MAD')).toBeVisible();
@@ -417,19 +417,14 @@ function publicDemoWeekend() {
     date.setUTCDate(date.getUTCDate() + days);
     return date.toISOString().slice(0, 10);
   };
-  const startsAt = (date: string, time: string) => {
-    const moroccoOffset = new Intl.DateTimeFormat('en', { timeZone: morocco, timeZoneName: 'longOffset' })
-      .formatToParts(new Date(date + 'T' + time + ':00Z')).find(part => part.type === 'timeZoneName')?.value;
-    return date + 'T' + time + ':00' + (moroccoOffset === 'GMT' ? 'Z' : moroccoOffset?.substring(3));
-  };
-  return { saturday: day(0), sunday: day(1), monday: day(2), startsAt };
+  return { saturday: day(0), sunday: day(1), monday: day(2) };
 }
 
 test('FR015 filtres combinés à Casablanca et suivi strict après 18 h', async ({ page, request, browser }) => {
   test.skip(!process.env['TICKETFLOW_FR015_DATA_DIR'], 'Activer la pile de démonstration dédiée à FR-015.');
   test.setTimeout(160000);
   const dataset = publicDemoWeekend();
-  const { saturday, sunday, monday, startsAt } = dataset;
+  const { saturday, sunday, monday } = dataset;
   const prefix = 'FR015 filtres ' + saturday + ' — ';
   const admin = await demoSession(browser, 'catalogue-admin', '/administration', '/api/v1/admin/events');
   const fixtures = [
@@ -456,7 +451,7 @@ test('FR015 filtres combinés à Casablanca et suivi strict après 18 h', async 
         const created = await request.post(gateway + '/api/v1/admin/events', { headers: admin.headers, data: {
           name, description: 'Événement synthétique pour FR-015.', venue: 'Salle de recette',
           city: fixture.city ?? 'Casablanca', category: fixture.category ?? 'Atelier',
-          startsAt: startsAt(fixture.day, fixture.time), capacity: 10,
+          startsAtLocal: fixture.day + 'T' + fixture.time, capacity: 10,
           tiers: [{ label: 'Standard', unitPriceMad: fixture.price, capacity: 10, maxPerOrder: 2 }]
         } });
         expect(created.status(), await created.text()).toBe(201);
@@ -491,11 +486,21 @@ test('FR015 filtres combinés à Casablanca et suivi strict après 18 h', async 
   expect(followUp.conversationId).toBe(first.conversationId);
   expect(followUp.criteria).toEqual({ ...first.criteria, startsAfter: '18:00:00' });
   expect(followUp.events.map(event => event.id)).toEqual([ids.get('Dimanche à 19 h')]);
-  await expect(page.getByRole('heading', { name: prefix + 'Dimanche à 19 h' })).toBeVisible();
+  expect(followUp.events[0].startsAtLocal).toBe(sunday + 'T19:00');
+  const eveningName = prefix + 'Dimanche à 19 h';
+  const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: eveningName }) });
+  await expect(card.locator('time')).toHaveText(/19:00$/);
+  await card.getByRole('button', { name: 'Voir la fiche de ' + eveningName }).click();
+  await expect(page.getByRole('region', { name: eveningName }).locator('time')).toHaveText(/19:00$/);
   await expect(page.getByRole('heading', { name: prefix + 'Limite à 18 h' })).toHaveCount(0);
   await expect(page.getByLabel('Critères appliqués')).toContainText('Après 18:00');
   if (requiredModel) expect(followUp.interpretation).toBe('LLM');
   console.log(`Week-end ${saturday}–${sunday}, résultats ${first.events.map(event => event.id).join(', ')} (${first.interpretation}), suivi ${followUp.events[0].id} (${followUp.interpretation}).`);
+  const variant = await askAssistant(page, 'Montre-moi les ateliers à Casa ce weekend, sous les 100 dirhams.');
+  expect((await variant.json() as AssistantTurn).events.map(event => event.id)).toEqual(first.events.map(event => event.id));
+  const variantFollowUp = await askAssistant(page, 'Dans ces résultats, lesquels débutent après 18h30 ?');
+  expect((await variantFollowUp.json() as AssistantTurn).events.map(event => event.id)).toEqual([ids.get('Dimanche à 19 h')]);
+  console.log(`Heure stockée ${followUp.events[0].startsAt}, carte et fiche à 19:00, variantes de recherche et suivi validées.`);
 
   const unsupported = await askAssistant(page, 'Je cherche un atelier à Casablanca ce week-end, à moins de 100 USD');
   expect((await unsupported.json() as AssistantTurn).events).toEqual([]);
@@ -509,6 +514,8 @@ test('FR015 filtres combinés à Casablanca et suivi strict après 18 h', async 
   await expect(page.getByRole('status')).toContainText('Je n’ai plus la recherche de départ');
   expect((await request.get(gateway + '/api/v1/assistant/events/' + ids.get('Brouillon'))).status()).toBe(404);
   console.log('Ville manquante signalée, autre devise non interprétée, suivi sans contexte expliqué, brouillon HTTP 404.');
+  await page.goto('/evenements/' + ids.get('Dimanche à 19 h'));
+  await expect(page.getByText(/19:00$/)).toBeVisible();
 });
 
 async function openCheckout(page: Page, eventId: number, quantity: number) {

@@ -4,6 +4,7 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
 import { ApiService, AssistantEvent, AssistantTurn } from '../core/api.service';
+import { catalogueDateLabel } from '../core/catalogue-time';
 
 @Component({
   imports: [FormsModule],
@@ -42,7 +43,7 @@ import { ApiService, AssistantEvent, AssistantTurn } from '../core/api.service';
           <p>Fiche de l’événement</p>
           <h2 id="assistant-event-title">{{ event.name }}</h2>
           @if (event.category) { <p>{{ event.category }}</p> }
-          @if (event.startsAt) { <p>{{ formatDate(event.startsAt) }}</p> }
+          @if (event.startsAtLocal) { <p><time [attr.datetime]="event.startsAt">{{ formatDate(event.startsAtLocal) }}</time> (heure du Maroc)</p> }
           @if (event.venue || event.city) { <p>{{ event.venue }}{{ event.venue && event.city ? ', ' : '' }}{{ event.city }}</p> }
           @if (event.priceMad !== null) { <p>À partir de {{ event.priceMad }} MAD</p> }
           <p>{{ availability[event.availability] }}</p>
@@ -56,7 +57,7 @@ import { ApiService, AssistantEvent, AssistantTurn } from '../core/api.service';
             <article class="booking-row">
               <div class="booking-main">
                 <h3>{{ event.name }}</h3>
-                @if (event.startsAt) { <p>{{ formatDate(event.startsAt) }}</p> }
+                @if (event.startsAtLocal) { <p><time [attr.datetime]="event.startsAt">{{ formatDate(event.startsAtLocal) }}</time> (heure du Maroc)</p> }
                 @if (event.venue || event.city) { <p>{{ event.venue }}{{ event.venue && event.city ? ', ' : '' }}{{ event.city }}</p> }
                 @if (event.priceMad !== null) { <p>À partir de {{ event.priceMad }} MAD</p> }
               </div>
@@ -73,9 +74,6 @@ export class AssistantComponent {
   private readonly api = inject(ApiService);
   private readonly destroy = inject(DestroyRef);
   private conversationId: string | null = null;
-  private readonly dates = new Intl.DateTimeFormat('fr-FR', {
-    timeZone: 'Africa/Casablanca', dateStyle: 'medium', timeStyle: 'short'
-  });
   query = '';
   readonly events = signal<AssistantEvent[]>([]);
   readonly detail = signal<AssistantEvent | null>(null);
@@ -108,7 +106,7 @@ export class AssistantComponent {
     });
   }
 
-  formatDate(startsAt: string): string { return this.dates.format(new Date(startsAt)); }
+  readonly formatDate = catalogueDateLabel;
 
   open(id: number): void {
     this.loading.set(true);

@@ -1317,6 +1317,7 @@
           "id": { "type": "integer", "format": "int64" },
           "name": { "type": "string" },
           "startsAt": { "type": "string", "format": "date-time", "nullable": true },
+          "startsAtLocal": { "type": "string", "nullable": true, "example": "2027-01-03T19:00", "description": "Heure murale calculée par le catalogue dans le fuseau Africa/Casablanca." },
           "venue": { "type": "string", "nullable": true },
           "city": { "type": "string", "nullable": true },
           "category": { "type": "string", "nullable": true },
@@ -1354,6 +1355,7 @@
             "format": "date-time",
             "nullable": true
           },
+          "startsAtLocal": { "type": "string", "nullable": true, "example": "2027-01-03T19:00" },
           "venue": {
             "type": "string",
             "minLength": 1,
@@ -1521,7 +1523,6 @@
         "required": [
           "name",
           "description",
-          "startsAt",
           "venue",
           "category",
           "capacity",
@@ -1540,8 +1541,10 @@
           },
           "startsAt": {
             "type": "string",
-            "format": "date-time"
+            "format": "date-time",
+            "description": "Instant avec décalage, pour les clients existants. Envoyer soit startsAt soit startsAtLocal."
           },
+          "startsAtLocal": { "type": "string", "example": "2027-01-03T19:00", "description": "Heure murale Africa/Casablanca, résolue par Event Service." },
           "venue": {
             "type": "string",
             "minLength": 1,

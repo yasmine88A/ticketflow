@@ -21,7 +21,7 @@ interface PublicCatalogue {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record PublicEvent(long id, String name, String startsAt, String venue, String category,
-                       BigDecimal priceMad, String availability, String city) {}
+                       BigDecimal priceMad, String availability, String city, String startsAtLocal) {}
 
     record SearchResult(List<PublicEvent> events, boolean hasMore, List<String> unverifiedCriteria) {}
 }

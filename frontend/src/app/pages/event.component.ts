@@ -1,5 +1,6 @@
 import { Component, DestroyRef, ElementRef, ViewChild, computed, inject, signal } from '@angular/core';
 import { CurrencyPipe, DatePipe } from '@angular/common';
+import { catalogueDateLabel } from '../core/catalogue-time';
 import { HttpErrorResponse } from '@angular/common/http';
 import { FormsModule } from '@angular/forms';
 import { ActivatedRoute, RouterLink } from '@angular/router';
@@ -28,7 +29,7 @@ interface PendingSubmission {
           <h1>{{ item.name }}</h1>
           @if (item.description) { <p class="detail-intro event-description">{{ item.description }}</p> }
           <dl class="event-facts">
-            @if (item.startsAt) { <div><dt>Date et heure</dt><dd>{{ item.startsAt | date:'medium' }}</dd></div> }
+            @if (item.startsAtLocal) { <div><dt>Date et heure au Maroc</dt><dd>{{ formatDate(item.startsAtLocal) }}</dd></div> }
             @if (item.venue) { <div><dt>Lieu</dt><dd>{{ item.venue }}</dd></div> }
             @if (item.capacity !== null) { <div><dt>Capacité de l’événement</dt><dd>{{ item.capacity }} personnes</dd></div> }
             <div><dt>Référence de l’événement</dt><dd>#{{ item.id }}</dd></div>
@@ -88,6 +89,7 @@ interface PendingSubmission {
     </section>`
 })
 export class EventComponent {
+  readonly formatDate = catalogueDateLabel;
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly destroyRef = inject(DestroyRef);

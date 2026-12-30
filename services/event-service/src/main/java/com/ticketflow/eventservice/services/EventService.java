@@ -128,7 +128,7 @@ public class EventService {
                     "Utilisez des catégories distinctes, dans la limite de la capacité de l’événement, et une limite par commande adaptée.");
         }
         BigDecimal startingPrice = details.tiers().stream().map(TierInput::unitPriceMad).min(BigDecimal::compareTo).orElseThrow();
-        event.updateDetails(details.name().trim(), details.description().trim(), details.startsAt(),
+        event.updateDetails(details.name().trim(), details.description().trim(), CatalogueTime.resolve(details.startsAt(), details.startsAtLocal()),
                 details.venue().trim(), details.category().trim(), startingPrice, details.capacity().intValueExact());
         if (details.city() != null) {
             event.setCity(details.city().isBlank() ? null : details.city().strip());

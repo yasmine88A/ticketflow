@@ -4,7 +4,8 @@ import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 export interface EventDetails {
   name: string;
   description: string;
-  startsAt: string;
+  startsAt?: string;
+  startsAtLocal?: string;
   venue: string;
   city?: string;
   category: string;
@@ -26,6 +27,7 @@ export interface EventItem {
   name: string;
   description: string | null;
   startsAt: string | null;
+  startsAtLocal: string | null;
   venue: string | null;
   city?: string | null;
   category: string | null;
@@ -99,7 +101,7 @@ export interface ReservationInput {
   quantity: number;
 }
 
-export type AssistantEvent = Pick<EventItem, 'id' | 'name' | 'startsAt' | 'venue' | 'city' | 'category' | 'priceMad' | 'availability'>;
+export type AssistantEvent = Pick<EventItem, 'id' | 'name' | 'startsAt' | 'startsAtLocal' | 'venue' | 'city' | 'category' | 'priceMad' | 'availability'>;
 
 export interface AssistantTurn {
   events: AssistantEvent[];

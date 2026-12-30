@@ -30,7 +30,7 @@ import { ApiService, TierDetails, errorMessage } from '../core/api.service';
               <textarea id="event-description" formControlName="description" required maxlength="4000" rows="4"></textarea>
             </div>
             <div class="admin-field">
-              <label for="event-start">Date et heure locales</label>
+              <label for="event-start">Date et heure locales (Maroc)</label>
               <input id="event-start" type="datetime-local" formControlName="startsAt" required>
             </div>
             <div class="admin-field">
@@ -130,7 +130,7 @@ export class AdminEventFormComponent {
         this.form.patchValue({
           name: event.name,
           description: event.description ?? '',
-          startsAt: this.localDate(event.startsAt),
+          startsAt: event.startsAtLocal?.slice(0, 16) ?? '',
           venue: event.venue ?? '',
           city: event.city ?? '',
           category: event.category ?? '',
@@ -150,9 +150,9 @@ export class AdminEventFormComponent {
     if (this.saving() || this.published()) return;
     const value = this.form.getRawValue();
     const { capacity } = value;
-    const startsAt = new Date(value.startsAt);
+    const { startsAt, ...inputs } = value;
     const textFields = [value.name, value.description, value.venue, value.category];
-    if (this.form.invalid || textFields.some(field => !field.trim()) || !Number.isFinite(startsAt.getTime())
+    if (this.form.invalid || textFields.some(field => !field.trim())
         || capacity === null || !Number.isInteger(capacity)) {
       this.error.set('Renseignez tous les champs et indiquez une capacité entière positive.');
       return;
@@ -175,7 +175,7 @@ export class AdminEventFormComponent {
 
     this.error.set('');
     this.saving.set(true);
-    const details = { ...value, startsAt: startsAt.toISOString(), capacity, tiers };
+    const details = { ...inputs, startsAtLocal: startsAt, capacity, tiers };
     const request = this.editing ? this.api.updateEvent(Number(this.id), details) : this.api.createEvent(details);
     request.pipe(
       takeUntilDestroyed(this.destroyRef),
@@ -203,10 +203,4 @@ export class AdminEventFormComponent {
     });
   }
 
-  private localDate(value: string | null): string {
-    if (!value) return '';
-    const date = new Date(value);
-    const local = new Date(date.getTime() - date.getTimezoneOffset() * 60000);
-    return local.toISOString().slice(0, 16);
-  }
 }

@@ -1,5 +1,5 @@
 import { Component, DestroyRef, inject, signal } from '@angular/core';
-import { DatePipe } from '@angular/common';
+import { catalogueDateLabel } from '../core/catalogue-time';
 import { RouterLink, ActivatedRoute, Router } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
@@ -7,7 +7,7 @@ import { ApiService, EventItem, errorMessage } from '../core/api.service';
 import { catchError, of, switchMap } from 'rxjs';
 
 @Component({
-  imports: [DatePipe, RouterLink, FormsModule],
+  imports: [RouterLink, FormsModule],
   template: `
   <section class="container page">
     <div class="page-heading"><div><span class="eyebrow">LE CATALOGUE TICKETFLOW</span><h1>Trouvez votre<br><span class="red">prochaine découverte.</span></h1></div><span class="outline-star" aria-hidden="true">✳</span></div>
@@ -25,8 +25,8 @@ import { catchError, of, switchMap } from 'rxjs';
             <h3>{{ event.name }}</h3>
             @if (event.startsAt || event.venue) {
               <p class="event-card-meta">
-                @if (event.startsAt) { {{ event.startsAt | date:'mediumDate' }} }
-                @if (event.startsAt && event.venue) { · }
+                @if (event.startsAtLocal) { {{ formatDate(event.startsAtLocal) }} }
+                @if (event.startsAtLocal && event.venue) { · }
                 {{ event.venue }}
               </p>
             }
@@ -40,6 +40,7 @@ import { catchError, of, switchMap } from 'rxjs';
   </section>`
 })
 export class CatalogueComponent {
+  readonly formatDate = catalogueDateLabel;
   private readonly api = inject(ApiService);
   private readonly route = inject(ActivatedRoute);
   private readonly router = inject(Router);

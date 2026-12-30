@@ -11,19 +11,19 @@ import java.util.regex.Pattern;
 final class FrenchSearchRules {
     private static final int FRENCH = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
     private static final Pattern INTRO = Pattern.compile(
-            "^(?:(?:je cherche|je veux trouver|recherche(?:r)?|trouve(?:-moi)?)\\s+)?(?:(?:un|une|des|les)\\s+)?", FRENCH);
+            "^(?:(?:je cherche|je veux trouver|je voudrais|recherche(?:r)?|trouve(?:-moi)?|montre-moi|affiche(?:-moi)?|quels|quelles)\\s+)?(?:(?:un|une|des|les)\\s+)?", FRENCH);
     private static final Pattern FOLLOW_UP = Pattern.compile(
-            "^(?:et\\s+)?(?:(?:parmi (?:ceux[ -]l[àa]|ces r[ée]sultats))[, ]*|(?=lesquel))"
-                    + "(?:lesquel(?:le)?s\\s+)?(?:commencent\\s+)?apr[èe]s\\s+(?<hour>[0-9]{1,2})(?:\\s*h(?:eures?)?\\s*|:)(?<minute>[0-9]{2})?$", FRENCH);
+            "^(?:et\\s+)?(?:(?:(?:parmi (?:ceux[ -]l[àa]|ces r[ée]sultats)|dans ces r[ée]sultats))[, ]*|(?=lesquel))"
+                    + "(?:lesquel(?:le)?s\\s+)?(?:(?:commencent|d[ée]butent)\\s+)?apr[èe]s\\s+(?<hour>[0-9]{1,2})(?:\\s*h(?:eures?)?\\s*|:)(?<minute>[0-9]{2})?$", FRENCH);
     private static final Pattern FILTERS = Pattern.compile(
             "^(?:(?<category>ateliers?|concerts?|spectacles?|conf[ée]rences?|expositions?|d[ée]monstrations?)\\s*)?"
                     + "(?:à\\s+(?<city>[\\p{L}][\\p{L} '’\\-]{0,99}?)\\s*)?"
                     + "(?:(?<weekend>ce week[ -]?end)|du (?<from>[0-9]{4}-[0-9]{2}-[0-9]{2}) au (?<to>[0-9]{4}-[0-9]{2}-[0-9]{2})"
                     + "|le (?<day>[0-9]{4}-[0-9]{2}-[0-9]{2}))?"
-                    + "(?:[ ,]*(?:à\\s+)?moins de\\s+(?<price>[0-9]{1,8}(?:[.,][0-9]{1,2})?)\\s*(?:DH|MAD|dirhams?))?"
+                    + "(?:[ ,]*(?:(?:à|pour)\\s+)?(?:moins de|sous(?: les)?|(?:avec un )?budget inf[ée]rieur [àa])\\s+(?<price>[0-9]{1,8}(?:[.,][0-9]{1,2})?)\\s*(?:DH|MAD|dirhams?))?"
                     + "(?:[ ,]*(?:qui commencent\\s+)?apr[èe]s\\s+(?<hour>[0-9]{1,2})(?:\\s*h(?:eures?)?\\s*|:)(?<minute>[0-9]{2})?)?$", FRENCH);
     private static final Pattern UNKNOWN_FILTER = Pattern.compile(
-            "\\b(?:[àa]|avant|apr[èe]s|moins|plus|proche|accessible|gratuit(?:e|s)?|budget|ce|samedi|dimanche|vendredi|demain|dur[ée]e|DH|MAD|USD|EUR|places)\\b|[€$?]", FRENCH);
+            "\\b(?:[àa]|avant|apr[èe]s|moins|plus|proche|accessible|gratuit(?:e|s)?|budget|ce|samedi|dimanche|vendredi|demain|dur[ée]e|DH|MAD|USD|EUR|places|pour|avec|sans)\\b|[€$?]", FRENCH);
 
     static SearchIntent interpret(String message) {
         String clean = message.strip().replaceFirst("[.!?\\s]+$", "");
@@ -33,7 +33,7 @@ final class FrenchSearchRules {
             if (follow.matches()) {
                 return new SearchIntent(null, null, null, null, null, null, null, time(follow), true, false);
             }
-            if (clean.matches("(?iu)^(?:et\\s+)?parmi\\b.*")) return SearchIntent.unsupportedRequest();
+            if (clean.matches("(?iu)^(?:et\\s+)?(?:parmi|dans ces r[ée]sultats)\\b.*")) return SearchIntent.unsupportedRequest();
             String query = INTRO.matcher(clean).replaceFirst("");
             var match = FILTERS.matcher(query);
             if (match.matches() && !query.isBlank()) {

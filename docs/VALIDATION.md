@@ -1,5 +1,13 @@
 # Résultats de validation TicketFlow
 
+## FR-015 · Heure du catalogue et formulations
+
+L’atelier nº 8 conserve l’instant `2027-01-03T18:00:00Z`. L’API catalogue renvoie désormais `2027-01-03T19:00` dans `startsAtLocal`, calculée en `Africa/Casablanca`. La conversion Windows a été relevée à 18:00 pour le même instant. Le filtre serveur après 18 h ne renvoie que le nº 8 à 80 DH. La carte et les fiches utilisent le champ local, sans conversion par la machine du visiteur.
+
+Les 17 tests Maven du catalogue et le build Angular passent. Aucun identifiant cloud n’était disponible dans la configuration locale. L’essai de l’adaptateur utilise l’API Chat Completions d’Ollama, en boucle locale.
+
+Les deux scénarios Brave sont passés. Les deux questions de référence ont utilisé Ollama. La première retourne les ateliers nº 6, 7 et 8. La seconde conserve les critères et ne retourne que le nº 8. La carte, la fiche de l’assistant et la fiche publique ont affiché 19:00. Les variantes « Montre-moi les ateliers à Casa ce weekend, sous les 100 dirhams » et « Dans ces résultats, lesquels débutent après 18h30 ? » ont renvoyé respectivement les trois mêmes ateliers puis le nº 8.
+
 ## FR-015 · Filtres combinés et suivi
 
 Recette exécutée dans Brave sans fenêtre, sur la base dédiée `.local-data/fr015-filters-lab`, avec le modèle local Ollama `qwen3-vl:2b-instruct`. La migration V6 a ajouté la ville sans la déduire du lieu. Le catalogue applique les filtres avant de limiter les résultats, en heure du Maroc.

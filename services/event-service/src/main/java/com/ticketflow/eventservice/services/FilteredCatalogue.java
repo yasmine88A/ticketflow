@@ -9,7 +9,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalTime;
 import java.time.OffsetDateTime;
-import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.List;
@@ -21,10 +20,10 @@ import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
+import static com.ticketflow.eventservice.services.CatalogueTime.ZONE;
 
 @Service
 public class FilteredCatalogue {
-    private static final ZoneId CATALOGUE_ZONE = ZoneId.of("Africa/Casablanca");
     private final EventRepository repository;
     private final EventService events;
 
@@ -86,13 +85,13 @@ public class FilteredCatalogue {
         return (root, query, cb) -> {
             var starts = root.<OffsetDateTime>get("startsAt");
             if (startsAfter == null) {
-                return cb.and(cb.greaterThanOrEqualTo(starts, from.atStartOfDay(CATALOGUE_ZONE).toOffsetDateTime()),
-                        cb.lessThan(starts, to.plusDays(1).atStartOfDay(CATALOGUE_ZONE).toOffsetDateTime()));
+                return cb.and(cb.greaterThanOrEqualTo(starts, from.atStartOfDay(ZONE).toOffsetDateTime()),
+                        cb.lessThan(starts, to.plusDays(1).atStartOfDay(ZONE).toOffsetDateTime()));
             }
             List<Predicate> days = new ArrayList<>();
             for (LocalDate date = from; !date.isAfter(to); date = date.plusDays(1)) {
-                var lower = date.atTime(startsAfter).atZone(CATALOGUE_ZONE).toOffsetDateTime();
-                var upper = date.plusDays(1).atStartOfDay(CATALOGUE_ZONE).toOffsetDateTime();
+                var lower = date.atTime(startsAfter).atZone(ZONE).toOffsetDateTime();
+                var upper = date.plusDays(1).atStartOfDay(ZONE).toOffsetDateTime();
                 days.add(cb.and(cb.greaterThan(starts, lower), cb.lessThan(starts, upper)));
             }
             return cb.or(days.toArray(Predicate[]::new));
