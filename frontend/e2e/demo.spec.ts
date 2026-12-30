@@ -333,10 +333,28 @@ test('FR015 assistant public, brouillon invisible, catalogue inaccessible et rep
 
   const assistantPath = '/api/v1/assistant/events';
   await page.goto('/');
-  await page.getByRole('link', { name: 'Assistant', exact: true }).click();
-  await expect(page.getByRole('heading', { name: /Assistant du catalogue/ })).toBeVisible();
+  await expect(assistantLauncher(page)).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Assistant', exact: true })).toHaveCount(0);
+  await page.goto('/connexion');
+  await login(page, 'alice', demoPassword('alice'));
+  await page.setViewportSize({ width: 320, height: 640 });
+  await assistantLauncher(page).focus();
+  await page.keyboard.press('Enter');
+  const panel = assistantPanel(page);
+  await expect(panel.getByRole('textbox', { name: 'Votre message' })).toBeFocused();
+  const bounds = await panel.boundingBox();
+  expect(bounds).not.toBeNull();
+  expect(bounds!.x).toBeGreaterThanOrEqual(0);
+  expect(bounds!.x + bounds!.width).toBeLessThanOrEqual(320);
+  expect(bounds!.y).toBeGreaterThanOrEqual(0);
+  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(640);
+  await page.keyboard.press('Escape');
+  await expect(panel).toHaveCount(0);
+  await expect(assistantLauncher(page)).toBeFocused();
+  await assistantLauncher(page).click();
+  console.log('Chat absent en visiteur, ouvert au clavier après connexion, panneau contenu sur mobile, Échap et retour du focus vérifiés.');
   const search = (query: string) => askAssistant(page, query);
-  let response = await search('Je cherche ' + suffix);
+  let response = await askAssistant(page, 'Je cherche ' + suffix, true);
   expect(response.status()).toBe(200);
   expect(response.request().headers()['authorization']).toBeUndefined();
   expect((await response.json() as AssistantTurn).events.map(item => item.id)).toEqual([publicId]);
@@ -349,7 +367,7 @@ test('FR015 assistant public, brouillon invisible, catalogue inaccessible et rep
     id: publicId, name: publicName, startsAt: expect.any(String), venue: 'Salle Horizon',
     category: 'Atelier', priceMad: 60, availability: 'AVAILABLE', city: null, startsAtLocal: expect.any(String)
   });
-  await expect(page.getByRole('heading', { level: 2, name: publicName })).toBeVisible();
+  await expect(page.getByRole('heading', { level: 3, name: publicName }).last()).toBeVisible();
   await expect(page.getByRole('region', { name: publicName }).getByText('À partir de 60 MAD')).toBeVisible();
   await expect(page.getByText(privateFixture)).not.toBeVisible();
   expect((await request.get(gateway + assistantPath + '/' + draftId)).status()).toBe(404);
@@ -358,7 +376,7 @@ test('FR015 assistant public, brouillon invisible, catalogue inaccessible et rep
   response = await search('introuvable-' + randomUUID());
   expect(response.status()).toBe(200);
   expect((await response.json() as AssistantTurn).events).toEqual([]);
-  await expect(page.getByRole('status')).toContainText('Aucun événement publié ne correspond');
+  await expect(lastAssistantReply(page)).toContainText('Aucun événement publié ne correspond');
   console.log('Recherche inconnue, HTTP 200 et message sans résultat.');
 
   const bindUrl = 'http://127.0.0.1:8087/mcp';
@@ -387,22 +405,31 @@ test('FR015 assistant public, brouillon invisible, catalogue inaccessible et rep
   try {
     response = await search(suffix);
     expect(response.status()).toBe(503);
-    await expect(page.getByRole('alert')).toContainText('Le catalogue est momentanément indisponible');
+    await expect(lastAssistantReply(page)).toContainText('Le catalogue est momentanément indisponible');
     expect((await request.get('http://localhost:8082/actuator/health')).status()).toBe(200);
     console.log('Lien MCP–catalogue interrompu, HTTP 503 et message de panne dans Brave. Event Service reste démarré.');
   } finally { unlinkSync(outage); }
   response = await search(suffix);
   expect(response.status()).toBe(200);
   expect((await response.json() as AssistantTurn).events.map(item => item.id)).toEqual([publicId]);
-  await expect(page.getByRole('button', { name: 'Voir la fiche de ' + publicName })).toBeVisible();
+  await expect(lastAssistantReply(page).getByRole('button', { name: 'Voir la fiche de ' + publicName })).toBeVisible();
   console.log('Retrait de la panne, même événement public retrouvé dans Brave.');
 });
 
-async function askAssistant(page: Page, question: string) {
-  await page.getByRole('searchbox', { name: 'Votre recherche d’événement' }).fill(question);
+async function askAssistant(page: Page, question: string, keyboard = false) {
+  const panel = assistantPanel(page);
+  const input = panel.getByRole('textbox', { name: 'Votre message' });
+  await input.fill(question);
   const pending = page.waitForResponse(response => new URL(response.url()).pathname === '/api/v1/assistant/search');
-  await page.getByRole('button', { name: 'Chercher', exact: true }).click();
+  if (keyboard) await input.press('Enter');
+  else await panel.getByRole('button', { name: 'Envoyer', exact: true }).click();
   return pending;
+}
+
+function assistantLauncher(page: Page) { return page.getByRole('button', { name: 'Assistant du catalogue', exact: true }); }
+function assistantPanel(page: Page) { return page.getByRole('dialog', { name: 'Assistant du catalogue' }); }
+function lastAssistantReply(page: Page) {
+  return assistantPanel(page).getByRole('group', { name: 'Réponse de l’assistant' }).last();
 }
 
 const morocco = 'Africa/Casablanca';
@@ -465,8 +492,13 @@ test('FR015 filtres combinés à Casablanca et suivi strict après 18 h', async 
   } finally { await admin.context.close(); }
 
   const requiredModel = process.env['TICKETFLOW_FR015_MODEL_REQUIRED'] === '1';
-  await page.goto('/assistant');
-  const firstResponse = await askAssistant(page, 'Je cherche un atelier à Casablanca ce week-end, à moins de 100 DH');
+  await page.goto('/connexion');
+  await login(page, 'alice', demoPassword('alice'));
+  const launcher = assistantLauncher(page);
+  const panel = assistantPanel(page);
+  await launcher.click();
+  const firstQuestion = 'Je cherche un atelier à Casablanca ce week-end, à moins de 100 DH';
+  const firstResponse = await askAssistant(page, firstQuestion);
   expect(firstResponse.status()).toBe(200);
   const first = await firstResponse.json() as AssistantTurn;
   expect(first.criteria).toMatchObject({ category: 'Atelier', city: 'Casablanca', from: saturday, to: sunday, priceBelowMad: 100 });
@@ -477,9 +509,15 @@ test('FR015 filtres combinés à Casablanca et suivi strict après 18 h', async 
     if (fixture.match) await expect(heading).toBeVisible();
     else await expect(heading).toHaveCount(0);
   }
-  await expect(page.getByRole('status')).toContainText('je n’ai pas pu vérifier la ville');
+  await expect(lastAssistantReply(page)).toContainText('je n’ai pas pu vérifier la ville');
   if (requiredModel) expect(first.interpretation).toBe('LLM');
 
+  await panel.getByRole('button', { name: 'Fermer', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('link', { name: 'Les événements' }).click();
+  await expect(page).toHaveURL('http://localhost:4200/evenements');
+  await launcher.click();
+  await expect(panel.getByRole('log')).toContainText(firstQuestion);
+  await expect(lastAssistantReply(page).getByRole('group', { name: 'Critères appliqués' })).toContainText('Moins de 100 DH');
   const followUpResponse = await askAssistant(page, 'Et parmi ceux-là, lesquels commencent après 18 h ?');
   expect(followUpResponse.status()).toBe(200);
   const followUp = await followUpResponse.json() as AssistantTurn;
@@ -488,12 +526,17 @@ test('FR015 filtres combinés à Casablanca et suivi strict après 18 h', async 
   expect(followUp.events.map(event => event.id)).toEqual([ids.get('Dimanche à 19 h')]);
   expect(followUp.events[0].startsAtLocal).toBe(sunday + 'T19:00');
   const eveningName = prefix + 'Dimanche à 19 h';
-  const card = page.getByRole('article').filter({ has: page.getByRole('heading', { name: eveningName }) });
+  const latest = lastAssistantReply(page);
+  const card = latest.getByRole('article').filter({ has: page.getByRole('heading', { name: eveningName }) });
   await expect(card.locator('time')).toHaveText(/19:00$/);
   await card.getByRole('button', { name: 'Voir la fiche de ' + eveningName }).click();
   await expect(page.getByRole('region', { name: eveningName }).locator('time')).toHaveText(/19:00$/);
-  await expect(page.getByRole('heading', { name: prefix + 'Limite à 18 h' })).toHaveCount(0);
-  await expect(page.getByLabel('Critères appliqués')).toContainText('Après 18:00');
+  await expect(latest.getByRole('heading', { name: prefix + 'Limite à 18 h' })).toHaveCount(0);
+  await expect(latest.getByRole('group', { name: 'Critères appliqués' })).toContainText('Après 18:00');
+  await panel.getByRole('link', { name: 'Ouvrir la page de l’événement' }).click();
+  await expect(page).toHaveURL(new RegExp('/evenements/' + ids.get('Dimanche à 19 h') + '$'));
+  await expect(page.getByRole('main').getByText(/19:00$/)).toBeVisible();
+  await expect(panel.getByRole('log')).toContainText(firstQuestion);
   if (requiredModel) expect(followUp.interpretation).toBe('LLM');
   console.log(`Week-end ${saturday}–${sunday}, résultats ${first.events.map(event => event.id).join(', ')} (${first.interpretation}), suivi ${followUp.events[0].id} (${followUp.interpretation}).`);
   const variant = await askAssistant(page, 'Montre-moi les ateliers à Casa ce weekend, sous les 100 dirhams.');
@@ -504,18 +547,23 @@ test('FR015 filtres combinés à Casablanca et suivi strict après 18 h', async 
 
   const unsupported = await askAssistant(page, 'Je cherche un atelier à Casablanca ce week-end, à moins de 100 USD');
   expect((await unsupported.json() as AssistantTurn).events).toEqual([]);
-  await expect(page.getByRole('status')).toContainText('Je ne peux pas vérifier tous les critères');
+  await expect(lastAssistantReply(page)).toContainText('Je ne peux pas vérifier tous les critères');
   const cityMissing = await askAssistant(page, 'Je cherche un atelier à Marrakech ce week-end, à moins de 100 DH');
   expect((await cityMissing.json() as AssistantTurn).events).toEqual([]);
-  await expect(page.getByRole('status')).toContainText('Je n’ai pas pu vérifier la ville');
-  await page.reload();
+  await expect(lastAssistantReply(page)).toContainText('Je n’ai pas pu vérifier la ville');
+  await page.getByRole('button', { name: /Déconnexion/ }).click();
+  await expect(page).toHaveURL('http://localhost:4200/');
+  await expect(launcher).toHaveCount(0);
+  await expect(panel).toHaveCount(0);
+  await page.goto('/connexion');
+  await login(page, 'bob', demoPassword('bob'));
+  await launcher.click();
+  await expect(panel.getByRole('log')).not.toContainText(firstQuestion);
   const orphan = await askAssistant(page, 'Et parmi ceux-là, lesquels commencent après 18 h ?');
   expect((await orphan.json() as AssistantTurn).events).toEqual([]);
-  await expect(page.getByRole('status')).toContainText('Je n’ai plus la recherche de départ');
+  await expect(lastAssistantReply(page)).toContainText('Je n’ai plus la recherche de départ');
   expect((await request.get(gateway + '/api/v1/assistant/events/' + ids.get('Brouillon'))).status()).toBe(404);
-  console.log('Ville manquante signalée, autre devise non interprétée, suivi sans contexte expliqué, brouillon HTTP 404.');
-  await page.goto('/evenements/' + ids.get('Dimanche à 19 h'));
-  await expect(page.getByText(/19:00$/)).toBeVisible();
+  console.log('Historique conservé après fermeture et navigation, effacé à la déconnexion et absent chez Bob.');
 });
 
 async function openCheckout(page: Page, eventId: number, quantity: number) {

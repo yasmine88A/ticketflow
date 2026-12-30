@@ -1,6 +1,6 @@
 # Assistant public · FR-015
 
-Le parcours **Assistant** est disponible sans connexion. Il combine le nom, la catégorie, la ville, les dates et le prix de départ, puis retourne jusqu’à six événements publiés. Il peut affiner la recherche précédente avec un horaire de début. Une recherche vide propose les six publications les plus récentes.
+Le bouton rouge en bas à droite ouvre le chat du catalogue après connexion. Il combine le nom, la catégorie, la ville, les dates et le prix de départ, puis retourne jusqu’à six événements publiés. **Voir les événements récents** affiche les dernières publications. Le chat conserve les messages et la recherche en cours pendant la navigation dans l’application et après fermeture de sa fenêtre. Une déconnexion ou un rechargement complet efface l’historique côté navigateur.
 
 ## Démo dans Brave
 
@@ -9,14 +9,14 @@ Ouvrir Docker Desktop, puis exécuter les commandes depuis la racine du projet. 
 ```powershell
 Set-Location C:\Users\user\IdeaProjects\ticketflow
 .\scripts\Start-Demo.ps1 -SeedDemo -Assistant -DataDirectory '.local-data/fr015-filters-lab'
-& "$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe" 'http://localhost:4200/assistant'
+& "$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe" 'http://localhost:4200/'
 ```
 
 `-SkipBuild` réutilise les JAR après une première compilation. Pour vérifier le parcours :
 
 1. Préparer les événements de la recette ci-dessous ou les créer dans l’administration en renseignant **Ville** séparément de **Lieu**. Prévoir à Casablanca un atelier publié le samedi à 16 h à 60 DH, et deux le dimanche, à 18 h à 70 DH et à 19 h à 80 DH.
-2. Dans Brave, saisir **Je cherche un atelier à Casablanca ce week-end, à moins de 100 DH**. Les trois ateliers publiés doivent apparaître.
-3. Sans recharger la page, saisir **Et parmi ceux-là, lesquels commencent après 18 h ?**. Seul l’atelier de 19 h doit rester. La carte et la fiche doivent afficher **19:00**. Le bandeau conserve Atelier, Casablanca, les dates du week-end et la limite à 100 DH.
+2. Connecter Alice dans Brave. Ouvrir le bouton rouge avec le robot, saisir **Je cherche un atelier à Casablanca ce week-end, à moins de 100 DH** et appuyer sur **Envoyer**. Les trois ateliers publiés figurent dans la réponse.
+3. Fermer le chat avec **Échap**, ouvrir **Les événements**, puis rouvrir le chat. La première question et ses résultats sont toujours visibles. Saisir **Et parmi ceux-là, lesquels commencent après 18 h ?**. Seul l’atelier de 19 h figure dans la nouvelle réponse. La carte et la fiche affichent **19:00**. Les critères Atelier, Casablanca, dates du week-end et prix inférieur à 100 DH restent appliqués.
 4. Pour vérifier les exclusions, créer un événement qui diffère par un seul critère. La recette couvre Rabat, le lundi, un concert, le prix de 100 DH et un brouillon. Elle crée aussi une publication dont la ville manque. L’assistant signale alors que la ville n’a pas pu être vérifiée.
 
 ## Recette automatisée
