@@ -3,6 +3,10 @@ package com.ticketflow.eventservice.controllers;
 import com.ticketflow.eventservice.dto.CreateEventRequest;
 import com.ticketflow.eventservice.dto.EventResponse;
 import com.ticketflow.eventservice.services.EventService;
+import com.ticketflow.eventservice.services.FilteredCatalogue;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+import java.time.LocalTime;
 import org.springframework.http.HttpStatus;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -17,9 +21,11 @@ public class EventController {
     private static final Logger LOG = LoggerFactory.getLogger(EventController.class);
 
     private final EventService service;
+    private final FilteredCatalogue filtered;
 
-    public EventController(EventService service) {
+    public EventController(EventService service, FilteredCatalogue filtered) {
         this.service = service;
+        this.filtered = filtered;
     }
 
     @GetMapping
@@ -32,6 +38,15 @@ public class EventController {
     @GetMapping("/{id}")
     public EventResponse get(@PathVariable("id") Long id) {
         return service.response(service.get(id));
+    }
+
+    @GetMapping("/search")
+    public FilteredCatalogue.Result search(@RequestParam(defaultValue = "") String q,
+            @RequestParam(required = false) String category, @RequestParam(required = false) String city,
+            @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
+            @RequestParam(required = false) BigDecimal priceBelowMad, @RequestParam(required = false) LocalTime startsAfter,
+            @RequestParam(defaultValue = "6") int size) {
+        return filtered.search(q, category, city, from, to, priceBelowMad, startsAfter, size);
     }
 
     @PostMapping

@@ -1,21 +1,20 @@
-import { DatePipe } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { Component, DestroyRef, inject, signal } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { FormsModule } from '@angular/forms';
 import { finalize } from 'rxjs';
-import { ApiService, AssistantEvent } from '../core/api.service';
+import { ApiService, AssistantEvent, AssistantTurn } from '../core/api.service';
 
 @Component({
-  imports: [DatePipe, FormsModule],
+  imports: [FormsModule],
   template: `
     <section class="container page">
       <div class="section-heading"><h1>Assistant du catalogue<span class="red">.</span></h1></div>
-      <p>Saisissez un nom d’événement ou formulez une demande simple, par exemple « Je cherche Atelier ».</p>
+      <p>Cherchez par nom, catégorie, ville, date ou prix. Vous pouvez préciser ensuite « Et parmi ceux-là, lesquels commencent après 18 h ? ».</p>
       <form class="search-bar" (ngSubmit)="search()">
         <span aria-hidden="true">⌕</span>
         <label for="assistant-query" class="sr-only">Votre recherche d’événement</label>
-        <input type="search" id="assistant-query" name="q" [(ngModel)]="query" maxlength="100"
+        <input type="search" id="assistant-query" name="q" [(ngModel)]="query" maxlength="250"
           placeholder="Je cherche…" autocomplete="off">
         <button class="button" type="submit" [disabled]="loading()">Chercher</button>
       </form>
@@ -25,16 +24,26 @@ import { ApiService, AssistantEvent } from '../core/api.service';
       @if (error()) {
         <p class="notice notice-error" role="alert">{{ error() }}</p>
       }
-      @if (searched() && !events().length && !loading() && !error()) {
-        <p class="notice" role="status">Aucun événement publié ne correspond. Essayez un autre nom.</p>
+      @if (!loading() && message()) {
+        <p class="notice" role="status">{{ message() }}</p>
+      }
+      @if (criteria(); as filters) {
+        <p aria-label="Critères appliqués">
+          @if (filters.category) { {{ filters.category }} · }
+          @if (filters.city) { {{ filters.city }} · }
+          @if (filters.from && filters.to) { Du {{ filters.from }} au {{ filters.to }} · }
+          @if (filters.priceBelowMad != null) { Moins de {{ filters.priceBelowMad }} DH · }
+          @if (filters.startsAfter) { Après {{ filters.startsAfter.slice(0, 5) }} · }
+          Heure du Maroc
+        </p>
       }
       @if (detail(); as event) {
         <section class="empty-state" aria-labelledby="assistant-event-title">
           <p>Fiche de l’événement</p>
           <h2 id="assistant-event-title">{{ event.name }}</h2>
           @if (event.category) { <p>{{ event.category }}</p> }
-          @if (event.startsAt) { <p>{{ event.startsAt | date:'medium' }}</p> }
-          @if (event.venue) { <p>{{ event.venue }}</p> }
+          @if (event.startsAt) { <p>{{ formatDate(event.startsAt) }}</p> }
+          @if (event.venue || event.city) { <p>{{ event.venue }}{{ event.venue && event.city ? ', ' : '' }}{{ event.city }}</p> }
           @if (event.priceMad !== null) { <p>À partir de {{ event.priceMad }} MAD</p> }
           <p>{{ availability[event.availability] }}</p>
           <button class="button button-outline button-small" type="button" (click)="detail.set(null)">Fermer la fiche</button>
@@ -47,8 +56,9 @@ import { ApiService, AssistantEvent } from '../core/api.service';
             <article class="booking-row">
               <div class="booking-main">
                 <h3>{{ event.name }}</h3>
-                @if (event.startsAt) { <p>{{ event.startsAt | date:'mediumDate' }}</p> }
-                @if (event.venue) { <p>{{ event.venue }}</p> }
+                @if (event.startsAt) { <p>{{ formatDate(event.startsAt) }}</p> }
+                @if (event.venue || event.city) { <p>{{ event.venue }}{{ event.venue && event.city ? ', ' : '' }}{{ event.city }}</p> }
+                @if (event.priceMad !== null) { <p>À partir de {{ event.priceMad }} MAD</p> }
               </div>
               <button class="button button-outline button-small" type="button" [disabled]="loading()"
                 [attr.aria-label]="'Voir la fiche de ' + event.name" (click)="open(event.id)">Voir la fiche</button>
@@ -62,11 +72,16 @@ import { ApiService, AssistantEvent } from '../core/api.service';
 export class AssistantComponent {
   private readonly api = inject(ApiService);
   private readonly destroy = inject(DestroyRef);
+  private conversationId: string | null = null;
+  private readonly dates = new Intl.DateTimeFormat('fr-FR', {
+    timeZone: 'Africa/Casablanca', dateStyle: 'medium', timeStyle: 'short'
+  });
   query = '';
   readonly events = signal<AssistantEvent[]>([]);
   readonly detail = signal<AssistantEvent | null>(null);
   readonly loading = signal(false);
-  readonly searched = signal(false);
+  readonly message = signal('');
+  readonly criteria = signal<AssistantTurn['criteria']>(null);
   readonly error = signal('');
   readonly availability: Record<AssistantEvent['availability'], string> = {
     AVAILABLE: 'Places disponibles',
@@ -79,16 +94,21 @@ export class AssistantComponent {
     this.error.set('');
     this.detail.set(null);
     this.events.set([]);
-    this.api.assistantSearch(this.query.trim()).pipe(
+    this.message.set('');
+    this.api.assistantTurn(this.query.trim(), this.conversationId).pipe(
       takeUntilDestroyed(this.destroy), finalize(() => this.loading.set(false))
     ).subscribe({
-      next: events => {
-        this.events.set(events);
-        this.searched.set(true);
+      next: response => {
+        this.conversationId = response.conversationId;
+        this.events.set(response.events);
+        this.message.set(response.message);
+        this.criteria.set(response.criteria);
       },
       error: error => this.showError(error)
     });
   }
+
+  formatDate(startsAt: string): string { return this.dates.format(new Date(startsAt)); }
 
   open(id: number): void {
     this.loading.set(true);
@@ -111,7 +131,7 @@ export class AssistantComponent {
 
   private showError(error: unknown): void {
     this.error.set(error instanceof HttpErrorResponse && error.status === 400
-      ? 'Limitez la recherche à 100 caractères.'
+      ? 'Limitez la recherche à 250 caractères.'
       : 'Le catalogue est momentanément indisponible. Réessayez dans quelques instants.');
   }
 }

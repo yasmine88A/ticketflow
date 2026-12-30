@@ -19,6 +19,11 @@ public class BusinessRoutes {
                         .and().method(HttpMethod.GET)
                         .filters(filters -> filters.removeRequestHeader(HttpHeaders.AUTHORIZATION))
                         .uri(assistantUrl))
+                .route("assistant-search-v1", r -> r.path("/api/v1/assistant/search")
+                        .and().method(HttpMethod.POST)
+                        .filters(filters -> filters.removeRequestHeader(HttpHeaders.AUTHORIZATION)
+                                .setRequestSize(org.springframework.util.unit.DataSize.ofKilobytes(4)))
+                        .uri(assistantUrl))
                 .route("events-v1-and-tp", r -> r.path("/api/events", "/api/events/**",
                                 "/api/v1/events", "/api/v1/events/**")
                         .uri("lb://event-service"))

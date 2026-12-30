@@ -78,7 +78,7 @@ function Start-ServiceJar([string]$Name, [string]$Jar, [string[]]$ExtraArgs = @(
     if (-not (Test-Path -LiteralPath $jarPath)) { throw "Jar absent : $jarPath. Relancez sans -SkipBuild." }
     $arguments = @('-Xms64m','-Xmx256m','-jar',('"' + $jarPath + '"')) + $ExtraArgs
     $previous = @{}
-    $tokenNames = @('TICKETFLOW_INVENTORY_TOKEN','TICKETFLOW_PAYMENT_TOKEN','TICKETFLOW_TICKET_TOKEN','TICKETFLOW_REPORT_TOKEN','TICKETFLOW_NOTIFICATION_TOKEN','TICKETFLOW_MCP_TOKEN')
+    $tokenNames = @('TICKETFLOW_INVENTORY_TOKEN','TICKETFLOW_PAYMENT_TOKEN','TICKETFLOW_TICKET_TOKEN','TICKETFLOW_REPORT_TOKEN','TICKETFLOW_NOTIFICATION_TOKEN','TICKETFLOW_MCP_TOKEN','TICKETFLOW_LLM_API_KEY')
     try {
         foreach ($key in $tokenNames) {
             $previous[$key] = [Environment]::GetEnvironmentVariable($key)
@@ -129,7 +129,10 @@ if ($Assistant) {
     $mcpToken = & "$PSScriptRoot\Get-InventoryCredential.ps1" -DataDirectory $dataDir -Channel Mcp
     Start-ServiceJar 'mcp-tool-server' 'services\mcp-tool-server\target\mcp-tool-server-0.0.1-SNAPSHOT.jar' @() @{TICKETFLOW_MCP_TOKEN=$mcpToken}
     Wait-Http 'http://127.0.0.1:8087/actuator/health'
-    Start-ServiceJar 'assistant-service' 'services\assistant-service\target\assistant-service-0.0.1-SNAPSHOT.jar' @() @{TICKETFLOW_MCP_TOKEN=$mcpToken}
+    Start-ServiceJar 'assistant-service' 'services\assistant-service\target\assistant-service-0.0.1-SNAPSHOT.jar' @() @{
+        TICKETFLOW_MCP_TOKEN=$mcpToken
+        TICKETFLOW_LLM_API_KEY=$env:TICKETFLOW_LLM_API_KEY
+    }
     Wait-Http 'http://127.0.0.1:8088/actuator/health'
 }
 Start-ServiceJar 'gateway' 'services\gateway\target\api-gateway-0.0.1-SNAPSHOT.jar'

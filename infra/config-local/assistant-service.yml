@@ -4,3 +4,5 @@ server:
 ticketflow:
   assistant:
     mcp-url: http://127.0.0.1:8087
+    llm-url: ${TICKETFLOW_LLM_URL:}
+    llm-model: ${TICKETFLOW_LLM_MODEL:}

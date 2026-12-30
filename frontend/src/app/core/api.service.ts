@@ -6,6 +6,7 @@ export interface EventDetails {
   description: string;
   startsAt: string;
   venue: string;
+  city?: string;
   category: string;
   capacity: number;
   tiers: TierDetails[];
@@ -26,6 +27,7 @@ export interface EventItem {
   description: string | null;
   startsAt: string | null;
   venue: string | null;
+  city?: string | null;
   category: string | null;
   priceMad: number | null;
   capacity: number | null;
@@ -97,7 +99,15 @@ export interface ReservationInput {
   quantity: number;
 }
 
-export type AssistantEvent = Pick<EventItem, 'id' | 'name' | 'startsAt' | 'venue' | 'category' | 'priceMad' | 'availability'>;
+export type AssistantEvent = Pick<EventItem, 'id' | 'name' | 'startsAt' | 'venue' | 'city' | 'category' | 'priceMad' | 'availability'>;
+
+export interface AssistantTurn {
+  events: AssistantEvent[];
+  message: string;
+  conversationId: string | null;
+  criteria: { q?: string; category?: string; city?: string; from?: string; to?: string; priceBelowMad?: number; startsAfter?: string } | null;
+  interpretation: 'LLM' | 'RULES';
+}
 
 export interface BookingNotice {
   bookingId: number;
@@ -137,7 +147,9 @@ export class ApiService {
   private readonly adminPath = '/api/v1/admin/events';
   events(q = '', page = 0) { return this.http.get<EventItem[]>('/api/v1/events', { params: { q, page, size: 12 } }); }
   event(id: number) { return this.http.get<EventItem>('/api/v1/events/' + id); }
-  assistantSearch(q: string) { return this.http.get<AssistantEvent[]>('/api/v1/assistant/events', { params: { q } }); }
+  assistantTurn(message: string, conversationId: string | null) {
+    return this.http.post<AssistantTurn>('/api/v1/assistant/search', { message, conversationId });
+  }
   assistantEvent(id: number) { return this.http.get<AssistantEvent>('/api/v1/assistant/events/' + id); }
   reserve(input: ReservationInput, key: string) {
     return this.http.post<Booking>('/api/v1/bookings', input, { headers: { 'Idempotency-Key': key } });

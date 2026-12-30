@@ -1,5 +1,20 @@
 # Résultats de validation TicketFlow
 
+## FR-015 · Filtres combinés et suivi
+
+Recette exécutée dans Brave sans fenêtre, sur la base dédiée `.local-data/fr015-filters-lab`, avec le modèle local Ollama `qwen3-vl:2b-instruct`. La migration V6 a ajouté la ville sans la déduire du lieu. Le catalogue applique les filtres avant de limiter les résultats, en heure du Maroc.
+
+| Contrôle exécuté | Résultat observé |
+|---|---|
+| « Je cherche un atelier à Casablanca ce week-end, à moins de 100 DH » | Week-end des 2 et 3 janvier 2027. Trois publications vérifiées, le nº 6 à 16 h pour 60 DH, le nº 7 à 18 h pour 70 DH et le nº 8 à 19 h pour 80 DH. L’API a indiqué `interpretation: LLM`. |
+| « Et parmi ceux-là, lesquels commencent après 18 h ? » | Seul le nº 8 est resté. Les critères Atelier, Casablanca, 2–3 janvier et prix de départ inférieur à 100 DH ont été conservés. 18 h exactement a été exclu. L’API a indiqué `interpretation: LLM`. |
+| Critères discriminants et publication | Les événements créés à Rabat, le lundi, dans la catégorie Concert, au prix exact de 100 DH ou laissés en brouillon ont été écartés. La fiche du brouillon a renvoyé HTTP 404. |
+| Critères invérifiables | La ville absente a été signalée avec des résultats à Casablanca et sans résultat confirmé à Marrakech. Un budget en USD a demandé de préciser le critère. Un suivi après rechargement a demandé de reformuler la recherche de départ. |
+| Mode sans modèle | Un processus Assistant séparé, sans endpoint LLM mais raccordé au même MCP, a renvoyé les mêmes trois résultats puis un, sous `interpretation: RULES`. |
+| Non-régression et build | Deux scénarios Brave réussis, dont la fiche publique, le contrôle d’accès MCP, l’absence de résultat, la panne du lien catalogue et le rétablissement. 18 tests Maven, build Angular et vérification TypeScript réussis. |
+
+Au premier passage, le test du suivi attendait `18:00` alors que l’API sérialise `18:00:00`. L’affichage conserve l’heure et les minutes. La recette finale vérifie le format réel, les critères et les identifiants retournés. Le fournisseur cloud et les formulations hors des critères reconnus restent à qualifier.
+
 ## FR-015 · Assistant public
 
 La pile de recette utilise les bases H2 de `.local-data/fr015-lab` et le realm Keycloak local. La procédure de démarrage, de panne et de reprise figure dans [ASSISTANT-PUBLIC.md](ASSISTANT-PUBLIC.md).

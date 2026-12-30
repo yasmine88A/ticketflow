@@ -8,7 +8,7 @@ if (!dataDirectory) throw new Error('Précisez le dossier de données réservé 
 const outage = path.resolve(dataDirectory, 'catalogue.offline');
 
 createServer((request, response) => {
-  if (request.method !== 'GET' || !/^\/api\/v1\/events(?:\/[1-9]\d*)?(?:\?.*)?$/.test(request.url ?? '')) {
+  if (request.method !== 'GET' || !/^\/api\/v1\/events(?:\/(?:search|[1-9]\d*))?(?:\?.*)?$/.test(request.url ?? '')) {
     response.writeHead(404).end();
     return;
   }

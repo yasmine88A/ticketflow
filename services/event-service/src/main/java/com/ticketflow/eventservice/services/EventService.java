@@ -130,6 +130,9 @@ public class EventService {
         BigDecimal startingPrice = details.tiers().stream().map(TierInput::unitPriceMad).min(BigDecimal::compareTo).orElseThrow();
         event.updateDetails(details.name().trim(), details.description().trim(), details.startsAt(),
                 details.venue().trim(), details.category().trim(), startingPrice, details.capacity().intValueExact());
+        if (details.city() != null) {
+            event.setCity(details.city().isBlank() ? null : details.city().strip());
+        }
     }
 
     public EventResponse response(Event event) {

@@ -29,15 +29,21 @@ class CatalogueMcpClient {
     }
 
     List<PublicEvent> search(String query) {
-        var results = call(new CallToolRequest("search_public_events", Map.of("q", query)), SearchResult.class);
-        if (results.events() == null || results.events().size() > 6) {
+        return search(new SearchIntent.Criteria(query, null, null, null, null, null, null)).events();
+    }
+
+    SearchResult search(SearchIntent.Criteria criteria) {
+        var results = call(CallToolRequest.builder().name("search_public_events").arguments(criteria.toolArguments()).build(),
+                SearchResult.class);
+        if (results.events() == null || results.events().size() > 6 || results.unverifiedCriteria() == null) {
             throw unavailable();
         }
-        return results.events();
+        return results;
     }
 
     PublicEvent detail(long id) {
-        var result = call(new CallToolRequest("get_public_event", Map.of("id", id)), EventResult.class);
+        var result = call(CallToolRequest.builder().name("get_public_event").arguments(Map.of("id", id)).build(),
+                EventResult.class);
         if (result.event() == null) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Cet événement public est introuvable.");
         }
@@ -68,8 +74,8 @@ class CatalogueMcpClient {
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     record PublicEvent(long id, String name, String startsAt, String venue, String category,
-                       BigDecimal priceMad, String availability) {}
-    record SearchResult(List<PublicEvent> events) {}
+                       BigDecimal priceMad, String availability, String city) {}
+    record SearchResult(List<PublicEvent> events, boolean hasMore, List<String> unverifiedCriteria) {}
     record EventResult(PublicEvent event) {}
 
     @Configuration

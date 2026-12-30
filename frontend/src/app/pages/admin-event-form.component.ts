@@ -36,6 +36,8 @@ import { ApiService, TierDetails, errorMessage } from '../core/api.service';
             <div class="admin-field">
               <label for="event-venue">Lieu</label>
               <input id="event-venue" formControlName="venue" required maxlength="255">
+              <label for="event-city">Ville</label>
+              <input id="event-city" formControlName="city" maxlength="100" autocomplete="address-level2">
             </div>
             <div class="admin-field admin-field-wide">
               <label for="event-category">Catégorie</label>
@@ -105,6 +107,7 @@ export class AdminEventFormComponent {
     description: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(4000)] }),
     startsAt: new FormControl('', { nonNullable: true, validators: Validators.required }),
     venue: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(255)] }),
+    city: new FormControl('', { nonNullable: true, validators: Validators.maxLength(100) }),
     category: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(100)] }),
     capacity: new FormControl<number | null>(null, [Validators.required, Validators.min(1), Validators.max(2147483647)]),
     tiers: new FormArray([this.createTier()])
@@ -129,6 +132,7 @@ export class AdminEventFormComponent {
           description: event.description ?? '',
           startsAt: this.localDate(event.startsAt),
           venue: event.venue ?? '',
+          city: event.city ?? '',
           category: event.category ?? '',
           capacity: event.capacity
         });

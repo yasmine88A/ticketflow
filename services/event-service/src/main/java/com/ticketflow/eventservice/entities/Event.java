@@ -26,6 +26,8 @@ public class Event {
 
     private OffsetDateTime startsAt;
     private String venue;
+    @Column(length = 100)
+    private String city;
 
     @Column(length = 100)
     private String category;
@@ -81,6 +83,8 @@ public class Event {
     public String getDescription() { return description; }
     public OffsetDateTime getStartsAt() { return startsAt; }
     public String getVenue() { return venue; }
+    public String getCity() { return city; }
+    public void setCity(String city) { this.city = city; }
     public String getCategory() { return category; }
     public BigDecimal getPriceMad() { return priceMad; }
     public Integer getCapacity() { return capacity; }
