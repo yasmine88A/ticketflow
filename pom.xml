@@ -24,6 +24,7 @@
         <h2.version>2.6.260</h2.version>
         <spring-cloud.version>2025.1.2</spring-cloud.version>
         <mcp-sdk.version>1.1.5</mcp-sdk.version>
+        <argLine></argLine>
     </properties>
 
     <modules>
@@ -55,4 +56,25 @@
             </dependency>
         </dependencies>
     </dependencyManagement>
+
+    <build>
+        <plugins>
+            <plugin>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>locate-test-agent</id>
+                        <phase>process-test-classes</phase>
+                        <goals><goal>properties</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>@{argLine} "-javaagent:@{org.mockito:mockito-core:jar}"</argLine>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 </project>
