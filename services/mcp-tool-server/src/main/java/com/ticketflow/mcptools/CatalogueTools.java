@@ -106,12 +106,12 @@ class CatalogueTools {
         return value.strip();
     }
 
-    private static Tool tool(String name, String description, String inputSchema) {
+    static Tool tool(String name, String description, String inputSchema) {
         return Tool.builder().name(name).description(description).inputSchema(JSON, inputSchema)
                 .annotations(new ToolAnnotations(null, true, false, true, false, false)).build();
     }
 
-    private static CallToolResult structured(Map<String, ?> value) {
+    static CallToolResult structured(Map<String, ?> value) {
         try {
             return CallToolResult.builder().structuredContent(value).addTextContent(JSON.writeValueAsString(value)).build();
         } catch (IOException invalidOutput) {
@@ -119,7 +119,7 @@ class CatalogueTools {
         }
     }
 
-    private static CallToolResult error(String code) {
+    static CallToolResult error(String code) {
         return CallToolResult.builder().isError(true).addTextContent(code).build();
     }
 }

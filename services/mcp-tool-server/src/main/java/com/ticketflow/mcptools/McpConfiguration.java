@@ -9,6 +9,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.boot.web.servlet.ServletRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -20,7 +21,7 @@ class McpConfiguration {
     private static final String MCP_PATH = "/mcp";
 
     @Bean(destroyMethod = "close")
-    McpStatelessSyncServer mcpServer(HttpServletStatelessServerTransport transport, CatalogueTools tools) {
+    McpStatelessSyncServer mcpServer(@Qualifier("mcpTransport") HttpServletStatelessServerTransport transport, CatalogueTools tools) {
         return McpServer.sync(transport)
                 .serverInfo("ticketflow-public-catalogue", "1.0")
                 .capabilities(ServerCapabilities.builder().tools(false).build())
@@ -39,7 +40,8 @@ class McpConfiguration {
     }
 
     @Bean
-    ServletRegistrationBean<HttpServletStatelessServerTransport> mcpServlet(HttpServletStatelessServerTransport transport) {
+    ServletRegistrationBean<HttpServletStatelessServerTransport> mcpServlet(
+            @Qualifier("mcpTransport") HttpServletStatelessServerTransport transport) {
         return new ServletRegistrationBean<>(transport, MCP_PATH);
     }
 

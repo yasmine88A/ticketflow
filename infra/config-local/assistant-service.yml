@@ -14,4 +14,3 @@ ticketflow:
   telegram:
     enabled: ${TICKETFLOW_TELEGRAM_ENABLED:false}
     demo: ${TICKETFLOW_TELEGRAM_DEMO:false}
-    booking-url: ${TICKETFLOW_TELEGRAM_BOOKING_URL:http://127.0.0.1:8083}

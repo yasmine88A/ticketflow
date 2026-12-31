@@ -245,7 +245,11 @@ services:
       <<: *service-env
       TF_HEALTH_PORT: 8087
       TICKETFLOW_MCP_TOKEN: ${TF_MCP:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_MCPPERSONAL_TOKEN: ${TF_MCPPERSONAL:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_MCP_PERSONAL_ENABLED: ${TICKETFLOW_TELEGRAM_ENABLED:-true}
+      TICKETFLOW_TELEGRAMBOOKING_TOKEN: ${TF_TELEGRAMBOOKING:?Lancer scripts/Compose-Demo.ps1}
       TICKETFLOW_MCP_CATALOGUE_URL: http://event-service:8082
+      TICKETFLOW_MCP_BOOKING_URL: http://booking-service:8083
     depends_on: *service-depends
 
   assistant-service:
@@ -258,12 +262,11 @@ services:
       SPRING_DATASOURCE_USERNAME: assistant
       SPRING_DATASOURCE_PASSWORD: ${TF_PG_ASSISTANT:?Lancer scripts/Compose-Demo.ps1}
       TICKETFLOW_MCP_TOKEN: ${TF_MCP:?Lancer scripts/Compose-Demo.ps1}
-      TICKETFLOW_TELEGRAMBOOKING_TOKEN: ${TF_TELEGRAMBOOKING:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_MCPPERSONAL_TOKEN: ${TF_MCPPERSONAL:?Lancer scripts/Compose-Demo.ps1}
       TICKETFLOW_TELEGRAMWEBHOOK_TOKEN: ${TF_TELEGRAMWEBHOOK:?Lancer scripts/Compose-Demo.ps1}
       TICKETFLOW_ASSISTANT_MCP_URL: http://mcp-tool-server:8087
       TICKETFLOW_TELEGRAM_ENABLED: ${TICKETFLOW_TELEGRAM_ENABLED:-true}
       TICKETFLOW_TELEGRAM_DEMO: ${TICKETFLOW_TELEGRAM_DEMO:-true}
-      TICKETFLOW_TELEGRAM_BOOKING_URL: http://booking-service:8083
       TICKETFLOW_LLM_URL: ${TICKETFLOW_LLM_URL:-}
       TICKETFLOW_LLM_MODEL: ${TICKETFLOW_LLM_MODEL:-}
       TICKETFLOW_LLM_API_KEY: ${TICKETFLOW_LLM_API_KEY:-}

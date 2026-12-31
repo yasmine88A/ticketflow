@@ -29,22 +29,36 @@ class TelegramController {
     private static final int MAX_BODY = 16 * 1024;
     private static final Pattern LINK = Pattern.compile("/start ([A-Za-z0-9_-]{43})");
     private static final Pattern RESERVATION = Pattern.compile("/reservation ([1-9][0-9]{0,17})");
+    private static final Pattern BOOKING_QUESTION = Pattern.compile(
+            "^(?:(?:quel est le statut de|où en est) )?(?:ma |la )?réservation(?: n[°ºo])? +([1-9][0-9]{0,17})[ ?.]*$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern LIST_QUESTION = Pattern.compile(
+            "^(?:(?:montre-moi|affiche|voir|liste|quelles sont) )?mes réservations[ ?.]*$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern PUBLIC_SEARCH = Pattern.compile(
+            "^(?:je cherche|recherche|trouve(?:-moi)?) +.+$", Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+    private static final Pattern PERSONAL_LANGUAGE = Pattern.compile(
+            "\\b(?:réservations?|paiements?|billets?|remboursements?|e-mail|mon compte|mes données)\\b",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final String HELP = "Commandes disponibles : /evenements, /reservations et /reservation NUMERO. "
             + "L’assistant est en lecture seule. Pour lier un compte, ouvrez Mes réservations → Telegram dans TicketFlow.";
     private final TelegramStore store;
     private final TelegramBookings bookings;
     private final CatalogueMcpClient catalogue;
+    private final ConversationSearch search;
     private final JsonMapper json;
     private final byte[] secret;
     private final boolean demo;
 
-    TelegramController(TelegramStore store, TelegramBookings bookings, CatalogueMcpClient catalogue, JsonMapper json,
+    TelegramController(TelegramStore store, TelegramBookings bookings, CatalogueMcpClient catalogue,
+            ConversationSearch search, JsonMapper json,
             @Value("${TICKETFLOW_TELEGRAMWEBHOOK_TOKEN:}") String secret,
             @Value("${ticketflow.telegram.demo:false}") boolean demo) {
         if (!secret.matches("[A-Za-z0-9_-]{32,256}")) throw new IllegalStateException("Secret de webhook Telegram requis");
         this.store = store;
         this.bookings = bookings;
         this.catalogue = catalogue;
+        this.search = search;
         this.json = json;
         this.secret = secret.getBytes(StandardCharsets.UTF_8);
         this.demo = demo;
@@ -120,9 +134,19 @@ class TelegramController {
                 return "Catalogue indisponible. Réessayez dans un instant.";
             }
         }
-        var match = RESERVATION.matcher(text);
+        var match = text.startsWith("/") ? RESERVATION.matcher(text) : BOOKING_QUESTION.matcher(text);
         boolean detail = match.matches();
-        if (!detail && !text.equals("/reservations")) return HELP;
+        if (!detail && !text.equals("/reservations") && !LIST_QUESTION.matcher(text).matches()) {
+            if (!PUBLIC_SEARCH.matcher(text).matches() || PERSONAL_LANGUAGE.matcher(text).find()) return HELP;
+            try {
+                var turn = search.answer(text, null);
+                if (turn.events().isEmpty()) return turn.message();
+                return turn.message() + "\n" + String.join("\n", turn.events().stream().limit(5)
+                        .map(event -> "• " + event.name() + " · " + event.venue() + " · " + event.startsAtLocal()).toList());
+            } catch (ResponseStatusException unavailable) {
+                return "Catalogue indisponible. Réessayez dans un instant.";
+            }
+        }
         Long id = detail ? Long.valueOf(match.group(1)) : null;
         return store.owner(chat).map(owner -> bookings.read(owner, id))
                 .orElse("Liez votre compte depuis Mes réservations → Telegram dans TicketFlow.");

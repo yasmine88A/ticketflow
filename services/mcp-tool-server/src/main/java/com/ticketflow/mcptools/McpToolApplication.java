@@ -5,7 +5,7 @@ import org.springframework.boot.autoconfigure.SpringBootApplication;
 import org.springframework.cloud.openfeign.EnableFeignClients;
 
 @SpringBootApplication
-@EnableFeignClients
+@EnableFeignClients(clients = {PublicCatalogue.class, PersonalTools.PersonalBookings.class})
 public class McpToolApplication {
     public static void main(String[] args) {
         SpringApplication.run(McpToolApplication.class, args);

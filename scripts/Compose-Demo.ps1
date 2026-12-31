@@ -103,13 +103,16 @@ if ($Action -eq 'Migrations') {
 if ($WebPort -eq $IdentityPort) { throw 'Les ports web et Keycloak doivent être distincts.' }
 
 New-Item -ItemType Directory -Path $lab,$build,(Join-Path $build 'jars'),(Join-Path $build 'browser') -Force | Out-Null
-if (!(Test-Path -LiteralPath $credentials)) {
-    $names = 'PG_ROOT','PG_IDENTITY','PG_CUSTOMER','PG_EVENT','PG_BOOKING','PG_PAYMENT','PG_TICKET',
-        'PG_NOTIFICATION','PG_ASSISTANT','KC_ADMIN','INVENTORY','PAYMENT','TICKET','REPORT','NOTIFICATION',
-        'MCP','TELEGRAMBOOKING','TELEGRAMWEBHOOK'
+$names = 'PG_ROOT','PG_IDENTITY','PG_CUSTOMER','PG_EVENT','PG_BOOKING','PG_PAYMENT','PG_TICKET',
+    'PG_NOTIFICATION','PG_ASSISTANT','KC_ADMIN','INVENTORY','PAYMENT','TICKET','REPORT','NOTIFICATION',
+    'MCP','MCPPERSONAL','TELEGRAMBOOKING','TELEGRAMWEBHOOK'
+$settings = @(if (Test-Path -LiteralPath $credentials) { [IO.File]::ReadAllLines($credentials) })
+$configured = @($settings | ForEach-Object { ($_ -split '=',2)[0] })
+$missing = @($names | Where-Object { "TF_$_" -notin $configured })
+if ($missing.Count) {
     $generator = [System.Security.Cryptography.RandomNumberGenerator]::Create()
     try {
-        $settings = foreach ($name in $names) {
+        $settings += foreach ($name in $missing) {
             $bytes = New-Object byte[] 32
             $generator.GetBytes($bytes)
             ('TF_' + $name + '=' + [BitConverter]::ToString($bytes).Replace('-','').ToLowerInvariant())

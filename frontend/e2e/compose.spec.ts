@@ -307,14 +307,48 @@ test('Compose HTTPS · webhook Telegram et cloisonnement des comptes', async ({ 
     expect((await send(aliceChat, '/start ' + aliceCode, secret, linkId)).reply).toContain('Compte TicketFlow lié');
     expect(await send(aliceChat, '/start ' + aliceCode, secret, linkId)).toEqual({ status: 200 });
     expect((await send(bobChat, '/start ' + bobCode)).reply).toContain('Compte TicketFlow lié');
+    expect((await send(aliceChat, 'Montre-moi mes réservations')).reply).toContain(`Réservation n° ${id}`);
     expect((await send(aliceChat, '/reservation ' + id)).reply).toContain(`Réservation n° ${id}`);
-    expect((await send(bobChat, '/reservation ' + id)).reply).toBe('Réservation introuvable dans votre compte.');
-    console.log(`Webhook HTTPS vérifié avec certificat local · réservation ${id} visible pour Alice et refusée pour Bob.`);
+    expect((await send(bobChat, 'Quel est le statut de la réservation n° ' + id + ' ?')).reply)
+      .toBe('Réservation introuvable dans votre compte.');
+    expect((await send(aliceChat, 'Annule ma réservation n° ' + id)).reply).toContain('lecture seule');
+    console.log(`Webhook HTTPS et outils MCP personnels · réservation ${id} visible pour Alice et refusée pour Bob.`);
   } finally {
     await request.delete(account, { headers: alice.headers });
     await request.delete(account, { headers: bob.headers });
     await Promise.all([admin.context.close(), alice.context.close(), bob.context.close()]);
   }
+});
+
+test('MCP personnel · identité distincte et schémas stricts', async () => {
+  test.skip(!app || !process.env.TICKETFLOW_TEST_TELEGRAM, 'Activez la recette Telegram sur Compose.');
+  const rpc = (endpoint: string, credential: 'public' | 'personal', method: string, params: object) => {
+    const payload = Buffer.from(JSON.stringify({ jsonrpc: '2.0', id: 1, method, params })).toString('base64');
+    const script = [
+      'body=$(printf %s "$3" | base64 -d)',
+      'token=$TICKETFLOW_MCP_TOKEN',
+      '[ "$2" != personal ] || token=$TICKETFLOW_MCPPERSONAL_TOKEN',
+      'exec 3<>/dev/tcp/mcp-tool-server/8087',
+      'printf "POST %s HTTP/1.0\r\nHost: mcp-tool-server\r\nAccept: application/json, text/event-stream\r\nContent-Type: application/json\r\nAuthorization: Bearer %s\r\nX-TicketFlow-Owner: dossier-fictif\r\nContent-Length: %s\r\n\r\n%s" "$1" "$token" "${#body}" "$body" >&3',
+      'cat <&3'
+    ].join('\n');
+    const wire = execFileSync('docker.exe', ['exec', 'ticketflow-rendu-assistant-service-1', 'bash', '-ec',
+      script, 'rpc', endpoint, credential, payload], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 15000 });
+    const [headers, content] = wire.split('\r\n\r\n', 2);
+    return { status: Number(headers.split(' ')[1]), json: content ? JSON.parse(content) : null };
+  };
+  expect(rpc('/mcp/personal', 'public', 'tools/list', {}).status).toBe(401);
+  const discovery = rpc('/mcp/personal', 'personal', 'tools/list', {});
+  expect(discovery.status).toBe(200);
+  expect(discovery.json.result.tools.map((tool: { name: string }) => tool.name).sort())
+    .toEqual(['get_booking_status', 'get_my_bookings']);
+  const rejected = rpc('/mcp/personal', 'personal', 'tools/call', {
+    name: 'get_booking_status', arguments: { id: 1, ownerSubject: 'alice' }
+  });
+  expect(rejected.json.result.isError).toBe(true);
+  const publicDiscovery = rpc('/mcp', 'public', 'tools/list', {});
+  expect(publicDiscovery.json.result.tools.map((tool: { name: string }) => tool.name).sort())
+    .toEqual(['get_public_event', 'search_public_events']);
 });
 
 test('Compose assistant · effacement du contexte de recherche', async ({ request }) => {
