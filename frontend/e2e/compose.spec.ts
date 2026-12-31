@@ -56,62 +56,78 @@ function syntheticEvent() {
     tiers: [{ label: 'Standard', capacity: 2, maxPerOrder: 2, unitPriceMad: 60 }] };
 }
 
-test('Compose PostgreSQL · réservation, paiement, billet et remboursement', async ({ browser, request }, info) => {
-  test.skip(!app, 'Activez la pile PostgreSQL isolée.');
-  test.setTimeout(240000);
-  const admin = await signIn(browser, 'catalogue-admin', '/administration', '/api/v1/admin/events');
-  const alice = await signIn(browser, 'alice', '/mes-reservations', '/api/v1/me/bookings');
-  const bob = await signIn(browser, 'bob', '/mes-reservations', '/api/v1/me/bookings');
-  try {
-    const name = 'Atelier de démonstration PostgreSQL ' + Date.now();
-    const adminUrl = `${app}/api/v1/admin/events`;
-    const created = await request.post(adminUrl, { headers: admin.headers, data: {
-      name, description: 'Atelier de découverte TicketFlow.', startsAt: new Date(Date.now() + 86_400_000).toISOString(),
-      venue: 'Salle Horizon', city: 'Casablanca', category: 'Atelier', capacity: 2,
-      tiers: [{ label: 'Standard', capacity: 2, maxPerOrder: 2, unitPriceMad: 60 }]
-    } });
-    expect(created.status(), await created.text()).toBe(201);
-    const { event } = await created.json();
-    expect((await request.post(`${adminUrl}/${event.id}/publish`, { headers: admin.headers })).status()).toBe(200);
+for (const crash of [false, true]) {
+  test(crash ? 'Compose PostgreSQL · annulation et reprise après arrêt de Ticket' :
+    'Compose PostgreSQL · réservation, paiement, billet et remboursement', async ({ browser, request }, info) => {
+    test.skip(!app, 'Activez la pile PostgreSQL isolée.');
+    test.skip(crash && !process.env.TICKETFLOW_TEST_TICKET_CRASH, 'Autorisez la panne isolée de Ticket.');
+    test.setTimeout(240000);
+    const admin = await signIn(browser, 'catalogue-admin', '/administration', '/api/v1/admin/events');
+    const alice = await signIn(browser, 'alice', '/mes-reservations', '/api/v1/me/bookings');
+    const bob = await signIn(browser, 'bob', '/mes-reservations', '/api/v1/me/bookings');
+    try {
+      const name = 'Atelier de démonstration PostgreSQL ' + Date.now();
+      const adminUrl = `${app}/api/v1/admin/events`;
+      const created = await request.post(adminUrl, { headers: admin.headers, data: {
+        name, description: 'Atelier de découverte TicketFlow.', startsAt: new Date(Date.now() + 86_400_000).toISOString(),
+        venue: 'Salle Horizon', city: 'Casablanca', category: 'Atelier', capacity: 2,
+        attendanceNotes: 'Présentez votre billet à l’entrée.',
+        tiers: [{ label: 'Standard', capacity: 2, maxPerOrder: 2, unitPriceMad: 60 }]
+      } });
+      expect(created.status(), await created.text()).toBe(201);
+      const { event } = await created.json();
+      expect((await request.post(`${adminUrl}/${event.id}/publish`, { headers: admin.headers })).status()).toBe(200);
 
-    await alice.page.goto(`${app}/evenements/${event.id}`);
-    await alice.page.getByRole('button', { name: 'Réserver', exact: true }).click();
-    const createdBooking = alice.page.waitForResponse(response => response.url().endsWith('/api/v1/bookings') && response.request().method() === 'POST');
-    await alice.page.getByRole('button', { name: 'Confirmer la réservation' }).click();
-    const reserved = await createdBooking;
-    const booking = await heldBooking(request, reserved, alice.headers);
-    expect(booking).toMatchObject({ status: 'TEMPORARY', totalMad: 60 });
-    await alice.page.goto(`${app}/mes-reservations`);
-    const row = bookingRow(alice.page, booking.id);
-    await row.getByRole('link', { name: 'Paiement · Simulation' }).click();
-    await alice.page.getByRole('button', { name: 'Simuler une réussite' }).click();
-    await expect(alice.page.getByText('Paiement simulé réussi', { exact: true })).toBeVisible({ timeout: 55000 });
-    await alice.page.getByRole('link', { name: 'Voir les billets' }).click();
-    const code = alice.page.locator('.ticket-code');
-    await expect(code).toHaveCount(1);
-    const original = await code.textContent();
-    const bobTickets = await request.get(`${app}/api/v1/me/tickets?bookingId=${booking.id}`, { headers: bob.headers });
-    expect(await bobTickets.json()).toEqual([]);
+      await alice.page.goto(`${app}/evenements/${event.id}`);
+      await alice.page.getByRole('button', { name: 'Réserver', exact: true }).click();
+      const createdBooking = alice.page.waitForResponse(response => response.url().endsWith('/api/v1/bookings') && response.request().method() === 'POST');
+      await alice.page.getByRole('button', { name: 'Confirmer la réservation' }).click();
+      const reserved = await createdBooking;
+      const booking = await heldBooking(request, reserved, alice.headers);
+      expect(booking).toMatchObject({ status: 'TEMPORARY', totalMad: 60 });
+      await alice.page.goto(`${app}/mes-reservations`);
+      const row = bookingRow(alice.page, booking.id);
+      await row.getByRole('link', { name: 'Paiement · Simulation' }).click();
+      await alice.page.getByRole('button', { name: 'Simuler une réussite' }).click();
+      await expect(alice.page.getByText('Paiement simulé réussi', { exact: true })).toBeVisible({ timeout: 55000 });
+      await alice.page.getByRole('link', { name: 'Voir les billets' }).click();
+      const code = alice.page.locator('.ticket-code');
+      await expect(code).toHaveCount(1);
+      const original = await code.textContent();
+      const bobTickets = await request.get(`${app}/api/v1/me/tickets?bookingId=${booking.id}`, { headers: bob.headers });
+      expect(await bobTickets.json()).toEqual([]);
 
-    await alice.page.goto(`${app}/mes-reservations`);
-    await row.getByRole('button', { name: 'Annuler la réservation' }).click();
-    await alice.page.getByRole('button', { name: 'Confirmer l’annulation' }).click();
-    await expect(row.getByText(/Remboursement simulé.*60.*MAD/)).toBeVisible();
-    await row.getByRole('link', { name: 'Voir les billets' }).click();
-    await expect(alice.page.getByText(/Billet invalidé/)).toHaveCount(1);
-    await expect(code).toHaveText(original!);
-    const summary = await request.get(`${adminUrl}/${event.id}/summary`, { headers: admin.headers });
-    expect(summary.status()).toBe(200);
-    expect(await summary.json()).toMatchObject({ grossMad: 60, refundedMad: 60, netMad: 0,
-      inventory: { available: 2, confirmed: 0 }, reservationsByStatus: { CANCELLED: 1 } });
-    await admin.page.goto(`${app}/administration/${event.id}/synthese`);
-    await expect(admin.page.getByText('Montant net')).toBeVisible();
-    await admin.page.screenshot({ path: info.outputPath('synthese-postgresql.png'), fullPage: true });
-    console.log(`PostgreSQL · événement ${event.id}, réservation ${booking.id} · remboursement 60 MAD, même billet invalidé, deux places disponibles.`);
-  } finally {
-    await Promise.all([admin.context.close(), alice.context.close(), bob.context.close()]);
-  }
-});
+      await alice.page.goto(`${app}/mes-reservations`);
+      await expect(row.getByText('Consignes Présentez votre billet à l’entrée.')).toBeVisible();
+      const ticketContainer = 'ticketflow-rendu-ticket-service-1';
+      if (crash) execFileSync('docker.exe', ['kill', '--signal', 'KILL', ticketContainer],
+        { stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000 });
+      try {
+        await row.getByRole('button', { name: 'Annuler la réservation' }).click();
+        await alice.page.getByRole('button', { name: 'Confirmer l’annulation' }).click();
+        if (crash) {
+          await expect(row.getByText('Invalidation des billets en cours.')).toBeVisible();
+        }
+      } finally {
+        if (crash) execFileSync('docker.exe', ['start', ticketContainer], { stdio: ['ignore', 'pipe', 'pipe'], timeout: 20000 });
+      }
+      await expect(row.getByText(/Remboursement simulé.*60.*MAD/)).toBeVisible({ timeout: 95000 });
+      await row.getByRole('link', { name: 'Voir les billets' }).click();
+      await expect(alice.page.getByText(/Billet invalidé/)).toHaveCount(1);
+      await expect(code).toHaveText(original!);
+      const summary = await request.get(`${adminUrl}/${event.id}/summary`, { headers: admin.headers });
+      expect(summary.status()).toBe(200);
+      expect(await summary.json()).toMatchObject({ grossMad: 60, refundedMad: 60, netMad: 0,
+        inventory: { available: 2, confirmed: 0 }, reservationsByStatus: { CANCELLED: 1 } });
+      await admin.page.goto(`${app}/administration/${event.id}/synthese`);
+      await expect(admin.page.getByText('Montant net')).toBeVisible();
+      await admin.page.screenshot({ path: info.outputPath('synthese-postgresql.png'), fullPage: true });
+      console.log(`PostgreSQL${crash ? ' après arrêt brutal de Ticket' : ''} · événement ${event.id}, réservation ${booking.id} · remboursement 60 MAD, même billet invalidé, deux places disponibles.`);
+    } finally {
+      await Promise.all([admin.context.close(), alice.context.close(), bob.context.close()]);
+    }
+  });
+}
 
 test('Compose rôles · profil, organisateur, support et audit corrélé', async ({ browser, request }, info) => {
   test.skip(!app, 'Activez la pile PostgreSQL isolée.');
@@ -202,6 +218,21 @@ test('Compose rôles · profil, organisateur, support et audit corrélé', async
   } finally {
     await Promise.all([admin.context.close(), manager.context.close(), support.context.close(), alice.context.close(), bob.context.close()]);
   }
+});
+
+test('Compose accessibilité · navigation au clavier sur mobile', async ({ page }) => {
+  test.skip(!app, 'Activez la pile isolée.');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto(`${app}/evenements`);
+  await expect(page.getByRole('main')).toBeVisible();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Aller au contenu' })).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('main')).toBeFocused();
+  await expect(page).toHaveURL(`${app}/evenements`);
+  await expect(page.getByRole('link', { name: 'Les événements' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.locator('html')).toHaveAttribute('lang', 'fr');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBeTruthy();
 });
 
 test('Compose identité · inscription et adresse vérifiée via Mailpit', async ({ page, request }) => {

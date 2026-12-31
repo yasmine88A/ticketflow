@@ -1,3 +1,4 @@
+/// <reference types="@angular/localize" />
 import { Injectable, inject } from '@angular/core';
 import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 
@@ -74,6 +75,9 @@ export interface Booking {
   id: number;
   eventId: number;
   eventName: string | null;
+  eventStartsAt?: string | null;
+  eventVenue?: string | null;
+  attendanceNotes?: string | null;
   status: 'HISTORICAL' | 'PENDING' | 'TEMPORARY' | 'CONFIRMING' | 'CONFIRMED' | 'EXPIRED' | 'REJECTED' | 'CANCELLING' | 'CANCELLED';
   tierLabel: string | null;
   quantity: number | null;
@@ -152,24 +156,24 @@ export interface NotificationPreferences {
 }
 
 export const bookingStatus: Record<Booking['status'], string> = {
-  HISTORICAL: 'Réservation historique',
-  PENDING: 'Vérification en cours',
-  TEMPORARY: 'Places bloquées temporairement',
-  CONFIRMING: 'Confirmation en cours',
-  CONFIRMED: 'Réservation confirmée',
-  CANCELLING: 'Annulation en cours',
-  CANCELLED: 'Réservation annulée',
-  EXPIRED: 'Réservation expirée',
-  REJECTED: 'Demande refusée'
+  HISTORICAL: $localize`Réservation historique`,
+  PENDING: $localize`Vérification en cours`,
+  TEMPORARY: $localize`Places bloquées temporairement`,
+  CONFIRMING: $localize`Confirmation en cours`,
+  CONFIRMED: $localize`Réservation confirmée`,
+  CANCELLING: $localize`Annulation en cours`,
+  CANCELLED: $localize`Réservation annulée`,
+  EXPIRED: $localize`Réservation expirée`,
+  REJECTED: $localize`Demande refusée`
 };
 export const bookingRejection: Record<string, string> = {
-  SOLD_OUT: 'Complet pour la quantité demandée.',
-  SALES_CLOSED: 'Les réservations ne sont pas ouvertes.',
-  NOT_FOUND: 'Cet événement est introuvable ou dépublié.',
-  UNKNOWN_TIER: 'Cette catégorie n’est plus proposée.',
-  ORDER_LIMIT: 'La limite de places par commande est dépassée.',
-  EXPIRED: 'Cette demande a expiré.',
-  CHECKOUT_CONFLICT: 'La réservation n’a pas pu être confirmée.'
+  SOLD_OUT: $localize`Complet pour la quantité demandée.`,
+  SALES_CLOSED: $localize`Les réservations ne sont pas ouvertes.`,
+  NOT_FOUND: $localize`Cet événement est introuvable ou dépublié.`,
+  UNKNOWN_TIER: $localize`Cette catégorie n’est plus proposée.`,
+  ORDER_LIMIT: $localize`La limite de places par commande est dépassée.`,
+  EXPIRED: $localize`Cette demande a expiré.`,
+  CHECKOUT_CONFLICT: $localize`La réservation n’a pas pu être confirmée.`
 };
 
 @Injectable({ providedIn: 'root' })

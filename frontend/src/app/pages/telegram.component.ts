@@ -11,24 +11,24 @@ interface LinkCode { value: string; expiresAt: string; }
 @Component({
   imports: [DatePipe, RouterLink],
   template: `<section class="container page">
-    <a class="text-link" routerLink="/mes-reservations">← Mes réservations</a>
+    <a class="text-link" routerLink="/mes-reservations" i18n>← Mes réservations</a>
     <h1>Telegram<span class="red">.</span></h1>
-    <p>Consultez vos réservations en lecture seule dans une conversation privée avec le bot TicketFlow.</p>
-    @if (status()?.demo) { <p class="notice">Mode démo · Les réponses sont simulées localement.</p> }
+    <p i18n>Consultez vos réservations en lecture seule dans une conversation privée avec le bot TicketFlow.</p>
+    @if (status()?.demo) { <p class="notice" i18n>Mode démo · Les réponses sont simulées localement.</p> }
     @if (problem()) { <p class="notice notice-error" role="alert">{{ problem() }}</p> }
     @if (status(); as current) {
       <p role="status">{{ current.linked ? 'Votre compte est lié.' : 'Votre compte n’est pas lié.' }}</p>
       <div class="actions">
-        <button class="button" [disabled]="busy()" (click)="generate()">Générer un code</button>
-        <button class="button button-outline" [disabled]="busy()" (click)="refresh()">Vérifier la liaison</button>
+        <button class="button" [disabled]="busy()" (click)="generate()" i18n>Générer un code</button>
+        <button class="button button-outline" [disabled]="busy()" (click)="refresh()" i18n>Vérifier la liaison</button>
         @if (current.linked || code()) {
-          <button class="button button-outline" [disabled]="busy()" (click)="revoke()">Révoquer la liaison et le code</button>
+          <button class="button button-outline" [disabled]="busy()" (click)="revoke()" i18n>Révoquer la liaison et le code</button>
         }
       </div>
       @if (code(); as generated) {
         <p>Envoyez cette commande au bot TicketFlow avant {{ generated.expiresAt | date:'shortTime' }}.</p>
         <p><code class="link-code">/start {{ generated.value }}</code></p>
-        <p>Ce code est à usage unique. Gardez-le privé.</p>
+        <p i18n>Ce code est à usage unique. Gardez-le privé.</p>
       }
     }
   </section>`,

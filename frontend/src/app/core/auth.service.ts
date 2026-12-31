@@ -97,11 +97,6 @@ export class AuthService {
   }
 }
 
-export const authGuard: CanActivateFn = (_route, state) => {
-  const auth = inject(AuthService);
-  return auth.connected() || inject(Router).createUrlTree(['/connexion'], { queryParams: { retour: state.url } });
-};
-
 export const customerGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);

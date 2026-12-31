@@ -7,6 +7,7 @@
       "projectType": "application",
       "root": "",
       "sourceRoot": "src",
+      "i18n": { "sourceLocale": "fr" },
       "architect": {
         "build": {
           "builder": "@angular/build:application",
@@ -14,6 +15,7 @@
             "outputPath": "dist/ticketflow-web",
             "index": "src/index.html",
             "browser": "src/main.ts",
+            "polyfills": ["@angular/localize/init"],
             "tsConfig": "tsconfig.app.json",
             "assets": [
               {
@@ -44,6 +46,9 @@
             }
           },
           "defaultConfiguration": "production"
+        },
+        "extract-i18n": {
+          "builder": "@angular/build:extract-i18n"
         },
         "serve": {
           "builder": "@angular/build:dev-server",

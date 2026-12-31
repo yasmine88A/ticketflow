@@ -9,7 +9,7 @@ public record BookingResponse(Long id, Long eventId, String eventName, String st
                               Integer quantity, BigDecimal unitPriceMad, BigDecimal totalMad, Instant expiresAt,
                               String rejectionCode, Instant confirmedAt, boolean ticketsIssued, boolean canCancel,
                               CancellationState cancellationStage, String cancellationRefusal, Instant cancelledAt,
-                              BigDecimal refundAmountMad) {
+                              BigDecimal refundAmountMad, Instant eventStartsAt, String eventVenue, String attendanceNotes) {
     public static BookingResponse from(Booking booking, Instant now, boolean cancellationEnabled) {
         var stage = booking.getCancellationState();
         String status = statusOf(booking, now);
@@ -21,7 +21,8 @@ public record BookingResponse(Long id, Long eventId, String eventName, String st
                 booking.getTierId(), booking.getTierLabel(), booking.getQuantity(),
                 booking.getUnitPriceMad(), booking.getTotalMad(), booking.getExpiresAt(),
                 rejection, booking.getConfirmedAt(), booking.isTicketsIssued(), canCancel,
-                stage, booking.getCancellationRefusal(), booking.getCancelledAt(), booking.getRefundAmountMad());
+                stage, booking.getCancellationRefusal(), booking.getCancelledAt(), booking.getRefundAmountMad(),
+                booking.getConfirmedEventStart(), booking.getConfirmedVenue(), booking.getConfirmedAttendanceNotes());
     }
 
     public static String statusOf(Booking booking, Instant now) {

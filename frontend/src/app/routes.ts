@@ -1,5 +1,5 @@
 import { Routes } from '@angular/router';
-import { authGuard, customerGuard, managementGuard, supportGuard } from './core/auth.service';
+import { customerGuard, managementGuard, supportGuard } from './core/auth.service';
 import { HomeComponent } from './pages/home.component';
 import { CatalogueComponent } from './pages/catalogue.component';
 import { EventComponent } from './pages/event.component';
@@ -20,11 +20,11 @@ export const routes: Routes = [
   { path: '', component: HomeComponent, title: 'TicketFlow — À vous de découvrir' },
   { path: 'evenements', component: CatalogueComponent, title: 'Le catalogue — TicketFlow' },
   { path: 'evenements/:id', component: EventComponent, title: 'Événement — TicketFlow' },
-  { path: 'mes-reservations/telegram', component: TelegramComponent, canActivate: [authGuard], title: 'Telegram — TicketFlow' },
-  { path: 'mes-reservations', component: BookingsComponent, canActivate: [authGuard], title: 'Mes réservations — TicketFlow' },
-  { path: 'paiement/:id', component: CheckoutComponent, canActivate: [authGuard], title: 'Paiement — TicketFlow' },
-  { path: 'mes-billets', component: TicketsComponent, canActivate: [authGuard], title: 'Mes billets — TicketFlow' },
-  { path: 'mes-notifications', component: NotificationsComponent, canActivate: [authGuard], title: 'Mes notifications — TicketFlow' },
+  { path: 'mes-reservations/telegram', component: TelegramComponent, canActivate: [customerGuard], title: 'Telegram — TicketFlow' },
+  { path: 'mes-reservations', component: BookingsComponent, canActivate: [customerGuard], title: 'Mes réservations — TicketFlow' },
+  { path: 'paiement/:id', component: CheckoutComponent, canActivate: [customerGuard], title: 'Paiement — TicketFlow' },
+  { path: 'mes-billets', component: TicketsComponent, canActivate: [customerGuard], title: 'Mes billets — TicketFlow' },
+  { path: 'mes-notifications', component: NotificationsComponent, canActivate: [customerGuard], title: 'Mes notifications — TicketFlow' },
   { path: 'mon-profil', component: ProfileComponent, canActivate: [customerGuard], title: 'Mon profil — TicketFlow' },
   { path: 'support', component: SupportComponent, canActivate: [supportGuard], title: 'Support — TicketFlow' },
   { path: 'connexion', component: LoginComponent, title: 'Connexion — TicketFlow' },

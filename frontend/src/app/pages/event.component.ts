@@ -18,25 +18,25 @@ interface PendingSubmission {
   imports: [CurrencyPipe, DatePipe, FormsModule, RouterLink],
   template: `
     <section class="container page detail-page">
-      <a class="back-link" routerLink="/evenements">← Retour au catalogue</a>
+      <a class="back-link" routerLink="/evenements" i18n>← Retour au catalogue</a>
       @if (loading()) { <div class="loading-state" role="status"><span class="spinner"></span> Chargement de l’événement…</div> }
-      @else if (loadError()) { <div class="empty-state"><h1>Événement indisponible</h1><p class="notice notice-error" role="alert">{{ loadError() }}</p><button class="button button-outline" (click)="reload()">Réessayer</button></div> }
+      @else if (loadError()) { <div class="empty-state"><h1 i18n>Événement indisponible</h1><p class="notice notice-error" role="alert">{{ loadError() }}</p><button class="button button-outline" (click)="reload()" i18n>Réessayer</button></div> }
       @else if (event(); as item) {
       <div class="detail-layout">
-        <div class="detail-visual" aria-hidden="true"><span class="detail-label">TICKETFLOW / ÉVÉNEMENT #{{ item.id }}</span><span class="detail-mark">tf.</span><div class="detail-rings"></div><span class="detail-bottom">DÉCOUVRIR. SE RETROUVER. PARTAGER.</span></div>
+        <div class="detail-visual" aria-hidden="true"><span class="detail-label">TICKETFLOW / ÉVÉNEMENT #{{ item.id }}</span><span class="detail-mark" i18n>tf.</span><div class="detail-rings"></div><span class="detail-bottom" i18n>DÉCOUVRIR. SE RETROUVER. PARTAGER.</span></div>
         <div class="detail-copy">
           <span class="eyebrow">{{ item.category || 'À DÉCOUVRIR SUR TICKETFLOW' }}</span>
           <h1>{{ item.name }}</h1>
           @if (item.description) { <p class="detail-intro event-description">{{ item.description }}</p> }
           <dl class="event-facts">
-            @if (item.startsAtLocal) { <div><dt>Date et heure au Maroc</dt><dd>{{ formatDate(item.startsAtLocal) }}</dd></div> }
-            @if (item.endsAtLocal) { <div><dt>Fin prévue au Maroc</dt><dd>{{ formatDate(item.endsAtLocal) }}</dd></div> }
-            @if (item.venue) { <div><dt>Lieu</dt><dd>{{ item.venue }}</dd></div> }
-            @if (item.organizerName) { <div><dt>Organisateur</dt><dd>{{ item.organizerName }}</dd></div> }
-            @if (item.capacity !== null) { <div><dt>Capacité de l’événement</dt><dd>{{ item.capacity }} personnes</dd></div> }
-            <div><dt>Référence de l’événement</dt><dd>#{{ item.id }}</dd></div>
+            @if (item.startsAtLocal) { <div><dt i18n>Date et heure au Maroc</dt><dd>{{ formatDate(item.startsAtLocal) }}</dd></div> }
+            @if (item.endsAtLocal) { <div><dt i18n>Fin prévue au Maroc</dt><dd>{{ formatDate(item.endsAtLocal) }}</dd></div> }
+            @if (item.venue) { <div><dt i18n>Lieu</dt><dd>{{ item.venue }}</dd></div> }
+            @if (item.organizerName) { <div><dt i18n>Organisateur</dt><dd>{{ item.organizerName }}</dd></div> }
+            @if (item.capacity !== null) { <div><dt i18n>Capacité de l’événement</dt><dd>{{ item.capacity }} personnes</dd></div> }
+            <div><dt i18n>Référence de l’événement</dt><dd>#{{ item.id }}</dd></div>
           </dl>
-          @if (item.attendanceNotes) { <h2>Modalités et accès</h2><p class="event-description">{{ item.attendanceNotes }}</p> }
+          @if (item.attendanceNotes) { <h2 i18n>Modalités et accès</h2><p class="event-description">{{ item.attendanceNotes }}</p> }
           @if (reserveError()) { <p class="notice notice-error" role="alert">{{ reserveError() }}</p> }
           @if (booking(); as result) {
             <div class="notice notice-success" role="status">
@@ -46,17 +46,17 @@ interface PendingSubmission {
             </div>
             <a class="button button-full" routerLink="/mes-reservations">Voir mes réservations <span aria-hidden="true">↗</span></a>
           } @else if (pending()) {
-            <p class="notice" role="status">Le résultat de cette demande reste à vérifier. Vous pouvez reprendre la même demande ou consulter vos réservations.</p>
-            <button class="button button-full" [disabled]="saving()" (click)="reserve()">Vérifier ma demande</button>
-            <a class="text-link" routerLink="/mes-reservations">Mes réservations ↗</a>
+            <p class="notice" role="status" i18n>Le résultat de cette demande reste à vérifier. Vous pouvez reprendre la même demande ou consulter vos réservations.</p>
+            <button class="button button-full" [disabled]="saving()" (click)="reserve()" i18n>Vérifier ma demande</button>
+            <a class="text-link" routerLink="/mes-reservations" i18n>Mes réservations ↗</a>
           } @else if (item.availability !== 'AVAILABLE') {
             <p class="notice" role="status">{{ item.availability === 'SOLD_OUT' ? 'Événement complet' : 'Réservation indisponible' }}</p>
-            <button class="button button-outline" (click)="reload()">Actualiser la disponibilité</button>
-            <a class="text-link" routerLink="/mes-reservations">Mes réservations ↗</a>
+            <button class="button button-outline" (click)="reload()" i18n>Actualiser la disponibilité</button>
+            <a class="text-link" routerLink="/mes-reservations" i18n>Mes réservations ↗</a>
           } @else {
             <div class="reservation-choice">
               <div class="admin-field">
-                <label for="ticket-tier">Catégorie tarifaire</label>
+                <label for="ticket-tier" i18n>Catégorie tarifaire</label>
                 <select id="ticket-tier" [ngModel]="tierId()" (ngModelChange)="selectTier($event)">
                   @for (offer of item.tiers; track offer.id) {
                     <option [ngValue]="offer.id" [disabled]="offer.available === 0">
@@ -66,7 +66,7 @@ interface PendingSubmission {
                 </select>
               </div>
               <div class="admin-field">
-                <label for="ticket-quantity">Quantité</label>
+                <label for="ticket-quantity" i18n>Quantité</label>
                 <input id="ticket-quantity" type="number" min="1" step="1" [max]="maxQuantity()"
                   [ngModel]="quantity()" (ngModelChange)="quantity.set($event)">
               </div>
@@ -82,10 +82,10 @@ interface PendingSubmission {
       </div>
       <dialog #confirmation class="confirmation-dialog" aria-labelledby="reserve-title" (cancel)="onCancel($event)">
         <div class="dialog-content">
-          <h2 id="reserve-title">Bloquer ces places ?</h2>
+          <h2 id="reserve-title" i18n>Bloquer ces places ?</h2>
           <p>{{ quantity() }} place(s) · {{ tier()?.label }} · {{ total() | currency:'MAD':'code' }}</p>
-          <p class="fine-print">Le serveur vérifiera le stock et calculera le total enregistré. Aucun paiement n’est effectué ici.</p>
-          <div class="dialog-actions"><button class="button button-outline" [disabled]="saving()" (click)="closeConfirmation()">Annuler</button><button class="button" [disabled]="saving()" (click)="reserve()">{{ saving() ? 'Enregistrement…' : 'Confirmer la réservation' }}</button></div>
+          <p class="fine-print" i18n>Le serveur vérifiera le stock et calculera le total enregistré. Aucun paiement n’est effectué ici.</p>
+          <div class="dialog-actions"><button class="button button-outline" [disabled]="saving()" (click)="closeConfirmation()" i18n>Annuler</button><button class="button" [disabled]="saving()" (click)="reserve()">{{ saving() ? 'Enregistrement…' : 'Confirmer la réservation' }}</button></div>
         </div>
       </dialog>
       }

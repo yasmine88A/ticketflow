@@ -9,26 +9,26 @@ import { ApiService, BookingNotice, ChannelPreference, NotificationKind, errorMe
   template: `
     <section class="container page">
       <div class="section-heading"><h1>Mes notifications<span class="red">.</span></h1></div>
-      <p>Choisissez les notifications et leurs canaux. En démonstration, les envois sont simulés.</p>
+      <p i18n>Choisissez les notifications et leurs canaux. En démonstration, les envois sont simulés.</p>
       @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
       @if (message()) { <p class="notice" role="status">{{ message() }}</p> }
       @if (loaded()) {
         <p><label><input #confirmation type="checkbox" [checked]="enabled()" [disabled]="busy()"
           (change)="enabled.set(confirmation.checked)"> Recevoir les confirmations de réservation (simulation)</label></p>
         <fieldset>
-          <legend>Rappels, changements et e-mails</legend>
+          <legend i18n>Rappels, changements et e-mails</legend>
           @for (preference of channels(); track preference.kind + preference.channel) {
             <p><label><input #optIn type="checkbox" [checked]="preference.enabled" [disabled]="busy()"
               (change)="setPreference(preference, optIn.checked)"> {{ kinds[preference.kind] }} · {{ preference.channel === 'EMAIL' ? 'E-mail' : 'Dans TicketFlow' }}</label></p>
           }
         </fieldset>
-        <button class="button button-small" type="button" [disabled]="busy()" (click)="save()">Enregistrer mes préférences</button>
+        <button class="button button-small" type="button" [disabled]="busy()" (click)="save()" i18n>Enregistrer mes préférences</button>
       }
       <div class="section-heading">
-        <h2>Historique</h2>
-        <button class="button button-outline button-small" type="button" [disabled]="busy()" (click)="load()">Actualiser</button>
+        <h2 i18n>Historique</h2>
+        <button class="button button-outline button-small" type="button" [disabled]="busy()" (click)="load()" i18n>Actualiser</button>
       </div>
-      @if (loaded() && !items().length) { <p class="notice">Aucune notification pour le moment.</p> }
+      @if (loaded() && !items().length) { <p class="notice" i18n>Aucune notification pour le moment.</p> }
       <div class="bookings-list">
         @for (item of items(); track item.id) {
           <article class="booking-row">

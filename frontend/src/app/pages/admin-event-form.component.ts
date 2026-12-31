@@ -9,55 +9,55 @@ import { ApiService, TierDetails, errorMessage } from '../core/api.service';
   imports: [ReactiveFormsModule, RouterLink],
   template: `
     <section class="container page admin-page">
-      <a class="back-link" routerLink="/administration">← Administration du catalogue</a>
+      <a class="back-link" routerLink="/administration" i18n>← Administration du catalogue</a>
       <h1>{{ editing ? 'Modifier le brouillon' : 'Nouvel événement' }}<span class="red">.</span></h1>
       @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
       @if (loading()) {
         <div class="loading-state" role="status"><span class="spinner"></span> Chargement de l’événement…</div>
       } @else if (ready()) {
         @if (published()) {
-          <p class="notice">La modification est réservée aux brouillons.</p>
+          <p class="notice" i18n>La modification est réservée aux brouillons.</p>
         }
         <form class="catalogue-form" [formGroup]="form" (ngSubmit)="save()">
           <fieldset [disabled]="saving() || published()">
-            <legend class="sr-only">Informations de l’événement</legend>
+            <legend class="sr-only" i18n>Informations de l’événement</legend>
             <div class="admin-field admin-field-wide">
-              <label for="event-name">Nom</label>
+              <label for="event-name" i18n>Nom</label>
               <input id="event-name" formControlName="name" required maxlength="255">
             </div>
             <div class="admin-field admin-field-wide">
-              <label for="event-description">Description</label>
+              <label for="event-description" i18n>Description</label>
               <textarea id="event-description" formControlName="description" required maxlength="4000" rows="4"></textarea>
             </div>
             <div class="admin-field">
-              <label for="event-start">Date et heure locales (Maroc)</label>
+              <label for="event-start" i18n>Date et heure locales (Maroc)</label>
               <input id="event-start" type="datetime-local" formControlName="startsAt" required>
-              <label for="event-end">Fin prévue (heure du Maroc)</label>
+              <label for="event-end" i18n>Fin prévue (heure du Maroc)</label>
               <input id="event-end" type="datetime-local" formControlName="endsAtLocal">
             </div>
             <div class="admin-field">
-              <label for="event-venue">Lieu</label>
+              <label for="event-venue" i18n>Lieu</label>
               <input id="event-venue" formControlName="venue" required maxlength="255">
-              <label for="event-city">Ville</label>
+              <label for="event-city" i18n>Ville</label>
               <input id="event-city" formControlName="city" maxlength="100" autocomplete="address-level2">
             </div>
             <div class="admin-field admin-field-wide">
-              <label for="event-category">Catégorie</label>
+              <label for="event-category" i18n>Catégorie</label>
               <input id="event-category" formControlName="category" required maxlength="100">
             </div>
             <div class="admin-field admin-field-wide">
-              <label for="event-organizer">Nom public de l’organisateur</label>
+              <label for="event-organizer" i18n>Nom public de l’organisateur</label>
               <input id="event-organizer" formControlName="organizerName" maxlength="160">
-              <label for="event-notes">Modalités et consignes d’accès</label>
+              <label for="event-notes" i18n>Modalités et consignes d’accès</label>
               <textarea id="event-notes" formControlName="attendanceNotes" maxlength="1600" rows="3"></textarea>
             </div>
             <div class="admin-field">
-              <label for="event-capacity">Capacité de l’événement</label>
+              <label for="event-capacity" i18n>Capacité de l’événement</label>
               <input id="event-capacity" type="number" formControlName="capacity" required min="1" max="2147483647" step="1">
-              <small>La somme des places par catégorie doit respecter cette capacité.</small>
+              <small i18n>La somme des places par catégorie doit respecter cette capacité.</small>
             </div>
             <div class="admin-field admin-field-wide ticket-tiers" formArrayName="tiers">
-              <h2>Catégories tarifaires</h2>
+              <h2 i18n>Catégories tarifaires</h2>
               @for (tier of tiers.controls; track tier; let i = $index) {
                 <div class="ticket-tier-fields" [formGroupName]="i">
                   <div class="admin-field">
@@ -82,7 +82,7 @@ import { ApiService, TierDetails, errorMessage } from '../core/api.service';
                 </div>
               }
               @if (!published()) {
-                <button type="button" class="button button-small button-outline" [disabled]="tiers.length >= 12" (click)="addTier()">Ajouter un tarif</button>
+                <button type="button" class="button button-small button-outline" [disabled]="tiers.length >= 12" (click)="addTier()" i18n>Ajouter un tarif</button>
               }
             </div>
           </fieldset>

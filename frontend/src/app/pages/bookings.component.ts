@@ -4,16 +4,17 @@ import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { RouterLink } from '@angular/router';
 import { finalize, interval } from 'rxjs';
 import { ApiService, Booking, bookingRejection, bookingStatus, errorMessage } from '../core/api.service';
+import { formatEventDate } from '../core/event-date';
 @Component({
   imports: [CurrencyPipe, DatePipe, RouterLink],
   template: `<section class="container page bookings-page">
-    <span class="eyebrow">VOTRE ESPACE PERSONNEL</span><div class="section-heading"><h1>Mes réservations<span class="red">.</span></h1><a class="text-link" routerLink="/evenements">Explorer le catalogue ↗</a></div>
-    <p class="page-description">Vos prochaines découvertes, au même endroit.</p>
-    <p><a class="text-link" routerLink="/mes-reservations/telegram">Lier Telegram ↗</a></p>
+    <span class="eyebrow" i18n>VOTRE ESPACE PERSONNEL</span><div class="section-heading"><h1>Mes réservations<span class="red">.</span></h1><a class="text-link" routerLink="/evenements" i18n>Explorer le catalogue ↗</a></div>
+    <p class="page-description" i18n>Vos prochaines découvertes, au même endroit.</p>
+    <p><a class="text-link" routerLink="/mes-reservations/telegram" i18n>Lier Telegram ↗</a></p>
     @if (cancelError()) { <p class="notice notice-error" role="alert">{{ cancelError() }}</p> }
     @if (loading()) { <div class="loading-state" role="status"><span class="spinner"></span> Chargement de vos réservations…</div> }
-    @else if (error()) { <div class="empty-state"><p class="notice notice-error" role="alert">{{ error() }}</p><button class="button button-outline" (click)="load()">Réessayer</button></div> }
-    @else if (bookings().length === 0) { <div class="empty-state"><span class="empty-symbol" aria-hidden="true">✳</span><h2>La suite reste à écrire.</h2><p>Vous n’avez pas encore de réservation. Une découverte vous attend peut-être.</p><a class="button" routerLink="/evenements">Découvrir les événements ↗</a></div> }
+    @else if (error()) { <div class="empty-state"><p class="notice notice-error" role="alert">{{ error() }}</p><button class="button button-outline" (click)="load()" i18n>Réessayer</button></div> }
+    @else if (bookings().length === 0) { <div class="empty-state"><span class="empty-symbol" aria-hidden="true">✳</span><h2 i18n>La suite reste à écrire.</h2><p i18n>Vous n’avez pas encore de réservation. Une découverte vous attend peut-être.</p><a class="button" routerLink="/evenements" i18n>Découvrir les événements ↗</a></div> }
     @else { <div class="bookings-list">@for (booking of bookings(); track booking.id) {
       <article class="booking-row">
         <span class="booking-icon" aria-hidden="true">↗</span>
@@ -24,6 +25,9 @@ import { ApiService, Booking, bookingRejection, bookingStatus, errorMessage } fr
           @if (booking.tierLabel) { <p>{{ booking.quantity }} place(s) · {{ booking.tierLabel }} · {{ booking.totalMad | currency:'MAD':'code' }}</p> }
           @if (booking.expiresAt && (booking.status === 'TEMPORARY' || booking.status === 'EXPIRED')) { <p>Échéance {{ booking.expiresAt | date:'medium' }}</p> }
           @if (booking.confirmedAt) { <p>Confirmée le {{ booking.confirmedAt | date:'medium' }}</p> }
+          @if (booking.eventStartsAt) { <p>Début de l’événement {{ eventDate(booking.eventStartsAt) }}</p> }
+          @if (booking.eventVenue) { <p>Lieu {{ booking.eventVenue }}</p> }
+          @if (booking.attendanceNotes) { <p>Consignes {{ booking.attendanceNotes }}</p> }
           @if (booking.rejectionCode) { <p>{{ reasons[booking.rejectionCode] }}</p> }
           @if (booking.status === 'CANCELLING' && booking.cancellationStage) {
             <p role="status">{{ phase[booking.cancellationStage] }}</p>
@@ -36,34 +40,34 @@ import { ApiService, Booking, bookingRejection, bookingStatus, errorMessage } fr
         </div>
         <div class="booking-actions">
           @if (booking.status === 'TEMPORARY') {
-            <a class="button button-small" [routerLink]="['/paiement', booking.id]">Paiement · Simulation</a>
+            <a class="button button-small" [routerLink]="['/paiement', booking.id]" i18n>Paiement · Simulation</a>
           } @else if (booking.status === 'CONFIRMING' || booking.status === 'CONFIRMED' || booking.status === 'EXPIRED'
               || booking.status === 'CANCELLING' || (booking.status === 'CANCELLED' && booking.confirmedAt)) {
-            <a class="button button-outline button-small" [routerLink]="['/paiement', booking.id]">Voir le paiement</a>
+            <a class="button button-outline button-small" [routerLink]="['/paiement', booking.id]" i18n>Voir le paiement</a>
           }
           @if (booking.ticketsIssued && (booking.status === 'CONFIRMED' || booking.status === 'CANCELLED')) {
-            <a class="button button-small" routerLink="/mes-billets" [queryParams]="{ reservation: booking.id }">Voir les billets</a>
+            <a class="button button-small" routerLink="/mes-billets" [queryParams]="{ reservation: booking.id }" i18n>Voir les billets</a>
           }
           @if (booking.canCancel) {
             <button type="button" class="button button-outline button-small" [disabled]="cancelling()"
-                    (click)="openCancellation(booking, cancellationDialog)">Annuler la réservation</button>
+                    (click)="openCancellation(booking, cancellationDialog)" i18n>Annuler la réservation</button>
           }
-          <a class="button button-outline button-small" [routerLink]="['/evenements', booking.eventId]">Voir l’événement ↗</a>
+          <a class="button button-outline button-small" [routerLink]="['/evenements', booking.eventId]" i18n>Voir l’événement ↗</a>
         </div>
       </article>
     }</div> }
     <dialog #cancellationDialog class="confirmation-dialog" aria-labelledby="cancel-title" (cancel)="onDialogCancel($event)">
       @if (selected(); as booking) {
         <div class="dialog-content">
-          <h2 id="cancel-title">Annuler cette réservation ?</h2>
+          <h2 id="cancel-title" i18n>Annuler cette réservation ?</h2>
           <p>{{ booking.eventName }} · {{ booking.quantity }} place(s)</p>
           @if (booking.status === 'CONFIRMED') {
-            <p>Les billets seront invalidés. Si le délai d’annulation est respecté, le montant total sera remboursé en simulation et les places remises en vente.</p>
+            <p i18n>Les billets seront invalidés. Si le délai d’annulation est respecté, le montant total sera remboursé en simulation et les places remises en vente.</p>
           } @else {
-            <p>Les places retenues seront libérées et cette réservation ne pourra plus être payée.</p>
+            <p i18n>Les places retenues seront libérées et cette réservation ne pourra plus être payée.</p>
           }
           <div class="dialog-actions">
-            <button type="button" class="button button-outline" [disabled]="cancelling()" (click)="cancellationDialog.close()">Garder mes places</button>
+            <button type="button" class="button button-outline" [disabled]="cancelling()" (click)="cancellationDialog.close()" i18n>Garder mes places</button>
             <button type="button" class="button" [disabled]="cancelling()" (click)="confirmCancellation(cancellationDialog)">
               {{ cancelling() ? 'Envoi…' : 'Confirmer l’annulation' }}
             </button>
@@ -78,6 +82,7 @@ export class BookingsComponent {
   private readonly destroyRef = inject(DestroyRef);
   private requesting = false;
   readonly labels = bookingStatus;
+  readonly eventDate = formatEventDate;
   readonly reasons = bookingRejection;
   readonly phase: Record<NonNullable<Booking['cancellationStage']>, string> = {
     REQUESTED: 'Vérification du délai d’annulation.',

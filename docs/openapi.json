@@ -1621,6 +1621,9 @@
             "format": "date-time",
             "nullable": true
           },
+          "eventStartsAt": { "type": "string", "format": "date-time", "nullable": true },
+          "eventVenue": { "type": "string", "nullable": true },
+          "attendanceNotes": { "type": "string", "maxLength": 1600, "nullable": true },
           "ticketsIssued": {
             "type": "boolean"
           },

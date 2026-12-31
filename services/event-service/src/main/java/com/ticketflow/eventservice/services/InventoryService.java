@@ -155,10 +155,15 @@ public class InventoryService {
     }
 
     private static Confirmation confirmed(Event event, Instant confirmedAt) {
-        return new Confirmation("CONFIRMED", confirmedAt, event.getStartsAt().toInstant(), event.getVenue());
+        return new Confirmation("CONFIRMED", confirmedAt, event.getStartsAt().toInstant(), event.getVenue(),
+                event.getAttendanceNotes());
     }
 
-    public record Confirmation(String status, Instant confirmedAt, Instant eventStartsAt, String venue) {}
+    public record Confirmation(String status, Instant confirmedAt, Instant eventStartsAt, String venue, String attendanceNotes) {
+        Confirmation(String status, Instant confirmedAt, Instant eventStartsAt, String venue) {
+            this(status, confirmedAt, eventStartsAt, venue, null);
+        }
+    }
 
     @Transactional
     public CancellationDecision authorizeCancellation(UUID operation, boolean paid) {

@@ -14,25 +14,25 @@ import { ApiService, CustomerProfile, errorMessage } from '../core/api.service';
       @if (current.email) { <p>E-mail de connexion {{ current.email }}<br>{{ current.emailVerified ? 'Adresse vérifiée' : 'Adresse à vérifier' }}</p> }
       <form class="catalogue-form" [formGroup]="form" (ngSubmit)="save()">
         <fieldset [disabled]="busy()">
-          <legend>Nom affiché dans votre profil</legend>
-          <div class="admin-field"><label for="profile-first">Prénom</label><input id="profile-first" formControlName="first" maxlength="80" autocomplete="given-name" required></div>
-          <div class="admin-field"><label for="profile-last">Nom</label><input id="profile-last" formControlName="last" maxlength="80" autocomplete="family-name" required></div>
-          <button class="button" [disabled]="form.invalid || busy()">Enregistrer mon profil</button>
+          <legend i18n>Nom affiché dans votre profil</legend>
+          <div class="admin-field"><label for="profile-first" i18n>Prénom</label><input id="profile-first" formControlName="first" maxlength="80" autocomplete="given-name" required></div>
+          <div class="admin-field"><label for="profile-last" i18n>Nom</label><input id="profile-last" formControlName="last" maxlength="80" autocomplete="family-name" required></div>
+          <button class="button" [disabled]="form.invalid || busy()" i18n>Enregistrer mon profil</button>
         </fieldset>
       </form>
-      <h2>Fermeture du compte</h2>
+      <h2 i18n>Fermeture du compte</h2>
       @if (current.closureRequestedAt) {
         <p role="status">Demande enregistrée le {{ current.closureRequestedAt | date:'medium' }}. Les réservations et les billets restent consultables pendant son traitement.</p>
       } @else {
-        <p>La demande est enregistrée pour traitement. Les réservations et les justificatifs restent soumis aux règles de conservation.</p>
-        <button class="button button-outline" [disabled]="busy()" (click)="confirm.showModal()">Demander la fermeture du compte</button>
+        <p i18n>La demande est enregistrée pour traitement. Les réservations et les justificatifs restent soumis aux règles de conservation.</p>
+        <button class="button button-outline" [disabled]="busy()" (click)="confirm.showModal()" i18n>Demander la fermeture du compte</button>
       }
-    } @else if (busy()) { <p role="status">Chargement de votre profil…</p> }
-    @else { <button class="button button-outline" (click)="load()">Réessayer</button> }
+    } @else if (busy()) { <p role="status" i18n>Chargement de votre profil…</p> }
+    @else { <button class="button button-outline" (click)="load()" i18n>Réessayer</button> }
     <dialog #confirm class="confirmation-dialog" aria-labelledby="closure-title"><div class="dialog-content">
-      <h2 id="closure-title">Demander la fermeture du compte ?</h2>
-      <div class="dialog-actions"><button class="button button-outline" autofocus (click)="confirm.close()">Retour</button>
-        <button class="button" (click)="confirm.close(); requestClosure()">Confirmer la demande</button></div>
+      <h2 id="closure-title" i18n>Demander la fermeture du compte ?</h2>
+      <div class="dialog-actions"><button class="button button-outline" autofocus (click)="confirm.close()" i18n>Retour</button>
+        <button class="button" (click)="confirm.close(); requestClosure()" i18n>Confirmer la demande</button></div>
     </div></dialog>
   </section>`
 })

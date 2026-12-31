@@ -19,14 +19,14 @@ import { AuthService } from '../core/auth.service';
       @if (loading()) {
         <div class="loading-state" role="status"><span class="spinner"></span> Chargement des événements…</div>
       } @else if (loadFailed()) {
-        <button class="button button-outline" (click)="load()">Réessayer</button>
+        <button class="button button-outline" (click)="load()" i18n>Réessayer</button>
       } @else {
         @if (!items().length) {
-          <div class="empty-state"><h2>Aucun événement</h2>
+          <div class="empty-state"><h2 i18n>Aucun événement</h2>
             <p>{{ auth.isAdmin() ? 'Créez un brouillon pour commencer à préparer le catalogue.' : 'Aucun événement ne vous est affecté.' }}</p>
           </div>
         }
-        <ul class="catalogue-admin-list" aria-label="Événements du catalogue">
+        <ul class="catalogue-admin-list" i18n-aria-label aria-label="Événements du catalogue">
           @for (item of items(); track item.event.id) {
             <li class="catalogue-admin-row">
               <div class="admin-event-summary">
@@ -43,26 +43,26 @@ import { AuthService } from '../core/auth.service';
                 }
               </div>
               <div class="admin-row-actions">
-                <a class="button button-small button-outline" [routerLink]="['/administration', item.event.id, 'synthese']">Voir la synthèse</a>
+                <a class="button button-small button-outline" [routerLink]="['/administration', item.event.id, 'synthese']" i18n>Voir la synthèse</a>
                 @if (item.status === 'DRAFT') {
-                  <a class="button button-small button-outline" [routerLink]="['/administration', item.event.id]">Modifier</a>
-                  <button class="button button-small" [disabled]="busy()" (click)="changePublication(item, 'publish')">Publier</button>
+                  <a class="button button-small button-outline" [routerLink]="['/administration', item.event.id]" i18n>Modifier</a>
+                  <button class="button button-small" [disabled]="busy()" (click)="changePublication(item, 'publish')" i18n>Publier</button>
                 } @else if (item.status === 'PUBLISHED') {
-                  <a class="button button-small button-outline" [routerLink]="['/evenements', item.event.id]">Voir la fiche</a>
-                  <button class="button button-small button-outline" [disabled]="busy()" (click)="askToChange(item, 'unpublish', $event)">Dépublier</button>
-                  <button class="button button-small button-outline" [disabled]="busy()" (click)="askToChange(item, 'close', $event)">Fermer</button>
+                  <a class="button button-small button-outline" [routerLink]="['/evenements', item.event.id]" i18n>Voir la fiche</a>
+                  <button class="button button-small button-outline" [disabled]="busy()" (click)="askToChange(item, 'unpublish', $event)" i18n>Dépublier</button>
+                  <button class="button button-small button-outline" [disabled]="busy()" (click)="askToChange(item, 'close', $event)" i18n>Fermer</button>
                 }
                 @if (item.status === 'DRAFT' || item.status === 'CLOSED') {
-                  <button class="button button-small button-outline" [disabled]="busy()" (click)="askToChange(item, 'archive', $event)">Archiver</button>
+                  <button class="button button-small button-outline" [disabled]="busy()" (click)="askToChange(item, 'archive', $event)" i18n>Archiver</button>
                 }
               </div>
             </li>
           }
         </ul>
         @if (page() > 0 || hasNext()) {
-          <nav class="pagination" aria-label="Pagination administrative">
-            <button class="button button-outline" [disabled]="page() === 0 || busy()" (click)="load(page() - 1)">← Précédent</button>
-            <button class="button button-outline" [disabled]="!hasNext() || busy()" (click)="load(page() + 1)">Suivant →</button>
+          <nav class="pagination" i18n-aria-label aria-label="Pagination administrative">
+            <button class="button button-outline" [disabled]="page() === 0 || busy()" (click)="load(page() - 1)" i18n>← Précédent</button>
+            <button class="button button-outline" [disabled]="!hasNext() || busy()" (click)="load(page() + 1)" i18n>Suivant →</button>
           </nav>
         }
       }
@@ -71,7 +71,7 @@ import { AuthService } from '../core/auth.service';
           <h2 id="unpublish-title">{{ headings[pendingAction()] }}</h2>
           <p><strong>{{ pending()?.event?.name }}</strong> disparaîtra du catalogue. Les réservations enregistrées resteront dans l’espace de leurs propriétaires.</p>
           <div class="dialog-actions">
-            <button class="button button-outline" (click)="confirmation.close()" autofocus>Annuler</button>
+            <button class="button button-outline" (click)="confirmation.close()" autofocus i18n>Annuler</button>
             <button class="button" (click)="confirmChange()">{{ confirmations[pendingAction()] }}</button>
           </div>
         </div>

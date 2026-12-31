@@ -66,6 +66,8 @@ public class Booking {
     private Instant confirmedAt;
     private Instant confirmedEventStart;
     private String confirmedVenue;
+    @Column(length = 1600)
+    private String confirmedAttendanceNotes;
     private boolean ticketsIssued;
 
     @Enumerated(EnumType.STRING)
@@ -134,6 +136,7 @@ public class Booking {
         confirmedAt = result.confirmedAt();
         confirmedEventStart = result.eventStartsAt();
         confirmedVenue = result.venue();
+        confirmedAttendanceNotes = result.attendanceNotes();
         checkoutRetryAt = checkoutState == CheckoutState.CONFIRMED ? now : null;
     }
 
@@ -180,6 +183,7 @@ public class Booking {
     public Instant getConfirmedAt() { return confirmedAt; }
     public Instant getConfirmedEventStart() { return confirmedEventStart; }
     public String getConfirmedVenue() { return confirmedVenue; }
+    public String getConfirmedAttendanceNotes() { return confirmedAttendanceNotes; }
     public boolean isTicketsIssued() { return ticketsIssued; }
     public UUID getOperationId() { return operationId; }
     public Long getTierId() { return tierId; }

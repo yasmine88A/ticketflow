@@ -7,24 +7,24 @@ import { ApiService, Booking, bookingStatus, errorMessage } from '../core/api.se
   imports: [FormsModule],
   template: `<section class="container page admin-page">
     <h1>Support<span class="red">.</span></h1>
-    <h2>Disponibilité des services et dépendances</h2>
+    <h2 i18n>Disponibilité des services et dépendances</h2>
     @if (healthError()) { <p class="notice notice-error" role="alert">{{ healthError() }}</p> }
     @if (gatewayServerErrors() !== null) {
       <p>Erreurs serveur depuis le démarrage de la Gateway : {{ gatewayServerErrors() }}</p>
     }
     <ul>@for (entry of services(); track entry[0]) { <li>{{ entry[0] }} · {{ entry[1] ? 'Disponible' : 'Indisponible' }}</li> }</ul>
-    <button class="button button-outline" (click)="refresh()">Actualiser les services</button>
-    <h2>Diagnostic d’une réservation</h2>
+    <button class="button button-outline" (click)="refresh()" i18n>Actualiser les services</button>
+    <h2 i18n>Diagnostic d’une réservation</h2>
     <form class="catalogue-form" (ngSubmit)="lookup()">
-      <label for="support-booking">Référence de réservation</label>
+      <label for="support-booking" i18n>Référence de réservation</label>
       <input id="support-booking" type="number" min="1" step="1" name="reference" [(ngModel)]="reference" required>
-      <button class="button" [disabled]="busy()">Consulter l’état</button>
+      <button class="button" [disabled]="busy()" i18n>Consulter l’état</button>
     </form>
     @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
     @if (result(); as booking) {
-      <dl><dt>État</dt><dd>{{ status[booking.status] }}</dd>
-        <dt>Billets émis</dt><dd>{{ booking.ticketsIssued ? 'Oui' : 'Non' }}</dd>
-        @if (booking.cancellationStage) { <dt>Annulation</dt><dd>{{ booking.cancellationStage }}</dd> }
+      <dl><dt i18n>État</dt><dd>{{ status[booking.status] }}</dd>
+        <dt i18n>Billets émis</dt><dd>{{ booking.ticketsIssued ? 'Oui' : 'Non' }}</dd>
+        @if (booking.cancellationStage) { <dt i18n>Annulation</dt><dd>{{ booking.cancellationStage }}</dd> }
       </dl>
     }
   </section>`

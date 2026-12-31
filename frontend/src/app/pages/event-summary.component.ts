@@ -12,36 +12,36 @@ import { AuthService } from '../core/auth.service';
   imports: [CurrencyPipe, DatePipe, ReactiveFormsModule, RouterLink],
   template: `
     <section class="container page admin-page">
-      <a class="back-link" routerLink="/administration">← Gestion des événements</a>
+      <a class="back-link" routerLink="/administration" i18n>← Gestion des événements</a>
       <div class="section-heading admin-heading">
         <h1>Synthèse de l’événement<span class="red">.</span></h1>
-        <button class="button button-outline" type="button" (click)="load()" [disabled]="loading() || assigning()">Actualiser</button>
+        <button class="button button-outline" type="button" (click)="load()" [disabled]="loading() || assigning()" i18n>Actualiser</button>
       </div>
-      @if (loading()) { <p role="status">Calcul de la synthèse…</p> }
+      @if (loading()) { <p role="status" i18n>Calcul de la synthèse…</p> }
       @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
       @if (report(); as item) {
         <h2>{{ item.eventName }}</h2>
         <p>Calculé le <time [attr.datetime]="item.calculatedAt">{{ item.calculatedAt | date:'medium' }}</time></p>
         <div class="event-report-grid">
           <section>
-            <h3>Capacité et places</h3>
+            <h3 i18n>Capacité et places</h3>
             <dl>
-              <div><dt>Capacité</dt><dd>{{ item.inventory.capacity ?? 'Non configurée' }}</dd></div>
-              <div><dt>Places disponibles</dt><dd>{{ item.inventory.available }}</dd></div>
-              <div><dt>Places bloquées</dt><dd>{{ item.inventory.blocked }}</dd></div>
-              <div><dt>Places confirmées</dt><dd>{{ item.inventory.confirmed }}</dd></div>
+              <div><dt i18n>Capacité</dt><dd>{{ item.inventory.capacity ?? 'Non configurée' }}</dd></div>
+              <div><dt i18n>Places disponibles</dt><dd>{{ item.inventory.available }}</dd></div>
+              <div><dt i18n>Places bloquées</dt><dd>{{ item.inventory.blocked }}</dd></div>
+              <div><dt i18n>Places confirmées</dt><dd>{{ item.inventory.confirmed }}</dd></div>
             </dl>
           </section>
           <section>
-            <h3>Ventes simulées</h3>
+            <h3 i18n>Ventes simulées</h3>
             <dl>
-              <div><dt>Ventes brutes</dt><dd>{{ item.grossMad | currency:'MAD':'code' }}</dd></div>
-              <div><dt>Remboursements</dt><dd>{{ item.refundedMad | currency:'MAD':'code' }}</dd></div>
-              <div><dt>Montant net</dt><dd>{{ item.netMad | currency:'MAD':'code' }}</dd></div>
+              <div><dt i18n>Ventes brutes</dt><dd>{{ item.grossMad | currency:'MAD':'code' }}</dd></div>
+              <div><dt i18n>Remboursements</dt><dd>{{ item.refundedMad | currency:'MAD':'code' }}</dd></div>
+              <div><dt i18n>Montant net</dt><dd>{{ item.netMad | currency:'MAD':'code' }}</dd></div>
             </dl>
           </section>
           <section>
-            <h3>Réservations par statut</h3>
+            <h3 i18n>Réservations par statut</h3>
             <dl>
               @for (status of statuses; track status.code) {
                 <div><dt>{{ status.label }}</dt><dd>{{ item.reservationsByStatus[status.code] ?? 0 }}</dd></div>
@@ -51,13 +51,13 @@ import { AuthService } from '../core/auth.service';
         </div>
         @if (auth.isAdmin()) {
           <form class="catalogue-form" (submit)="assign($event)">
-            <h3>Périmètre de gestion</h3>
+            <h3 i18n>Périmètre de gestion</h3>
             <div class="admin-field">
-              <label for="event-manager-subject">Identifiant Keycloak du gestionnaire</label>
+              <label for="event-manager-subject" i18n>Identifiant Keycloak du gestionnaire</label>
               <input id="event-manager-subject" [formControl]="managerSubject" maxlength="255" aria-describedby="manager-hint">
-              <p id="manager-hint">Indiquez le sujet du compte titulaire du rôle EVENT_MANAGER. Laissez vide pour retirer l’affectation.</p>
+              <p id="manager-hint" i18n>Indiquez le sujet du compte titulaire du rôle EVENT_MANAGER. Laissez vide pour retirer l’affectation.</p>
             </div>
-            <button class="button button-outline button-small" type="submit" [disabled]="assigning() || loading()">Enregistrer l’affectation</button>
+            <button class="button button-outline button-small" type="submit" [disabled]="assigning() || loading()" i18n>Enregistrer l’affectation</button>
             @if (assignmentMessage()) { <p class="notice notice-success" role="status">{{ assignmentMessage() }}</p> }
             @if (assignmentError()) { <p class="notice notice-error" role="alert">{{ assignmentError() }}</p> }
           </form>
