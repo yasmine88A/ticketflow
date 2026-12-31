@@ -198,7 +198,9 @@ export class ApiService {
     return this.http.patch<CustomerProfile>('/api/v1/me/profile', { firstName, lastName });
   }
   requestProfileClosure() { return this.http.put<CustomerProfile>('/api/v1/me/profile/closure-request', null); }
-  supportHealth() { return this.http.get<Record<string, boolean>>('/api/v1/support/health'); }
+  supportHealth() {
+    return this.http.get<{ services: Record<string, boolean>; gatewayServerErrors: number }>('/api/v1/support/health');
+  }
   supportBooking(id: number) {
     return this.http.get<Pick<Booking, 'id' | 'status' | 'cancellationStage' | 'ticketsIssued'>>('/api/v1/support/bookings/' + id);
   }

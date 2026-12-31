@@ -1164,9 +1164,17 @@
     },
     "/api/v1/support/health": {
       "get": {
-        "summary": "Consulter la présence des services métier dans Eureka",
+        "summary": "Consulter la disponibilité des services et dépendances, ainsi que le nombre d’erreurs serveur de la Gateway",
         "security": [{ "bearerAuth": [] }],
-        "responses": { "200": { "description": "Présence par service avec des valeurs booléennes" }, "403": { "description": "Rôle SUPPORT ou ADMIN requis" } }
+        "responses": {
+          "200": { "description": "Disponibilité mesurée et compteur agrégé depuis le démarrage", "content": { "application/json": {
+            "schema": { "type": "object", "required": ["services", "gatewayServerErrors"], "properties": {
+              "services": { "type": "object", "additionalProperties": { "type": "boolean" } },
+              "gatewayServerErrors": { "type": "integer", "format": "int64", "minimum": 0 }
+            } }
+          } } },
+          "403": { "description": "Rôle SUPPORT ou ADMIN requis" }
+        }
       }
     },
     "/api/v1/support/bookings/{id}": {

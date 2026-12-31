@@ -159,6 +159,10 @@ test('Compose rôles · profil, organisateur, support et audit corrélé', async
     expect((await request.get(`${app}/api/v1/bookings/${id}`, { headers: support.headers })).status()).toBe(403);
     expect((await request.put(`${adminEvents}/${ownId}`, { headers: support.headers, data: syntheticEvent() })).status()).toBe(403);
     expect((await request.get(profile, { headers: support.headers })).status()).toBe(403);
+    const health = await request.get(`${app}/api/v1/support/health`, { headers: support.headers });
+    expect(health.status()).toBe(200);
+    expect(await health.json()).toMatchObject({ services: { 'keycloak': true, 'booking-service': true,
+      'config-server': true, 'discovery-server': true }, gatewayServerErrors: expect.any(Number) });
     await support.page.getByLabel('Référence de réservation').fill(String(id));
     await support.page.getByRole('button', { name: 'Consulter l’état' }).click();
     await expect(support.page.getByText('Places bloquées temporairement')).toBeVisible();

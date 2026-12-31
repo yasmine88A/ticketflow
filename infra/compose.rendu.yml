@@ -279,6 +279,8 @@ services:
     environment:
       <<: *service-env
       TF_HEALTH_PORT: 8080
+      TICKETFLOW_SUPPORT_CONFIG_HEALTH: http://config-server:8888/actuator/health
+      TICKETFLOW_SUPPORT_DISCOVERY_HEALTH: http://discovery-server:8761/actuator/health
       TICKETFLOW_GATEWAY_ASSISTANT_URL: http://assistant-service:8088
       TICKETFLOW_WEB_ORIGIN: http://localhost:${TF_WEB_PORT:-14200}
       LOGGING_FILE_NAME: /audit/gateway.log

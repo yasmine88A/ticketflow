@@ -7,9 +7,12 @@ import { ApiService, Booking, bookingStatus, errorMessage } from '../core/api.se
   imports: [FormsModule],
   template: `<section class="container page admin-page">
     <h1>Support<span class="red">.</span></h1>
-    <h2>Services enregistrés dans Eureka</h2>
+    <h2>Disponibilité des services et dépendances</h2>
     @if (healthError()) { <p class="notice notice-error" role="alert">{{ healthError() }}</p> }
-    <ul>@for (entry of services(); track entry[0]) { <li>{{ entry[0] }} · {{ entry[1] ? 'Enregistré' : 'Absent' }}</li> }</ul>
+    @if (gatewayServerErrors() !== null) {
+      <p>Erreurs serveur depuis le démarrage de la Gateway : {{ gatewayServerErrors() }}</p>
+    }
+    <ul>@for (entry of services(); track entry[0]) { <li>{{ entry[0] }} · {{ entry[1] ? 'Disponible' : 'Indisponible' }}</li> }</ul>
     <button class="button button-outline" (click)="refresh()">Actualiser les services</button>
     <h2>Diagnostic d’une réservation</h2>
     <form class="catalogue-form" (ngSubmit)="lookup()">
@@ -29,6 +32,7 @@ import { ApiService, Booking, bookingStatus, errorMessage } from '../core/api.se
 export class SupportComponent {
   private readonly api = inject(ApiService);
   readonly services = signal<[string, boolean][]>([]);
+  readonly gatewayServerErrors = signal<number | null>(null);
   readonly result = signal<Pick<Booking, 'id' | 'status' | 'cancellationStage' | 'ticketsIssued'> | null>(null);
   readonly error = signal('');
   readonly healthError = signal('');
@@ -40,7 +44,11 @@ export class SupportComponent {
 
   async refresh() {
     this.healthError.set('');
-    try { this.services.set(Object.entries(await firstValueFrom(this.api.supportHealth()))); }
+    try {
+      const result = await firstValueFrom(this.api.supportHealth());
+      this.services.set(Object.entries(result.services).sort(([left], [right]) => left.localeCompare(right)));
+      this.gatewayServerErrors.set(result.gatewayServerErrors);
+    }
     catch (error) { this.healthError.set(errorMessage(error)); }
   }
 
