@@ -43,7 +43,7 @@ public class NotificationRecipientController {
         authorize(token);
         return bookings.upcomingNotifications(after, Instant.now(), CancellationState.REFUSED, PageRequest.of(0, 25))
                 .stream().map(row -> new Upcoming(row.getId(), row.getEventId(), row.getOwnerSubject(),
-                        row.getConfirmedEventStart(), row.getConfirmedVenue())).toList();
+                        row.getConfirmedEventStart(), row.getConfirmedVenue(), row.getConfirmedAt())).toList();
     }
 
     private void authorize(String token) {
@@ -53,5 +53,5 @@ public class NotificationRecipientController {
     }
 
     public record Recipient(String ownerSubject, long eventId, boolean active) {}
-    public record Upcoming(long bookingId, long eventId, String ownerSubject, Instant startsAt, String venue) {}
+    public record Upcoming(long bookingId, long eventId, String ownerSubject, Instant startsAt, String venue, Instant confirmedAt) {}
 }

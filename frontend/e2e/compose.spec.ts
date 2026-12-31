@@ -300,6 +300,66 @@ test('Compose SMTP · confirmation reçue dans Mailpit sans doublon au rejeu', a
   }
 });
 
+test('Compose notifications · deux changements pendant l’arrêt du service', async ({ browser, request }) => {
+  test.skip(!app, 'Activez la pile PostgreSQL isolée.');
+  test.setTimeout(260000);
+  const admin = await signIn(browser, 'catalogue-admin', '/administration', '/api/v1/admin/events');
+  const alice = await signIn(browser, 'alice', '/mes-reservations', '/api/v1/me/bookings');
+  const prefs = `${app}/api/v1/me/notification-preferences`;
+  const original = await (await request.get(prefs, { headers: alice.headers })).json();
+  const notification = 'ticketflow-rendu-notification-service-1';
+  const docker = (action: 'start' | 'stop') => execFileSync('docker.exe', [action, notification],
+    { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'], timeout: 30000 });
+  try {
+    const enabled = await request.put(prefs, { headers: alice.headers, data: {
+      confirmationsEnabled: true,
+      channels: [{ kind: 'CHANGE', channel: 'IN_APP', enabled: true }, { kind: 'CHANGE', channel: 'EMAIL', enabled: false }]
+    } });
+    expect(enabled.status()).toBe(200);
+    const adminEvents = `${app}/api/v1/admin/events`;
+    const created = await request.post(adminEvents, { headers: admin.headers, data: syntheticEvent() });
+    expect(created.status()).toBe(201);
+    const eventId = (await created.json()).event.id;
+    const change = (action: string) => request.post(`${adminEvents}/${eventId}/${action}`, { headers: admin.headers });
+    const publication = await change('publish');
+    expect(publication.status()).toBe(200);
+    const tierId = (await publication.json()).event.tiers[0].id;
+    const reserve = await request.post(`${app}/api/v1/bookings`, { headers: { ...alice.headers, 'Idempotency-Key': randomUUID() },
+      data: { eventId, tierId, quantity: 1 } });
+    const id = (await heldBooking(request, reserve, alice.headers)).id;
+    const paid = await request.post(`${app}/api/v1/payments/${id}/simulate`,
+      { headers: { ...alice.headers, 'Idempotency-Key': randomUUID() }, data: { scenario: 'SUCCESS' } });
+    expect(paid.status()).toBe(201);
+    await expect.poll(async () => {
+      const result = await request.get(`${app}/api/v1/bookings/${id}`, { headers: alice.headers });
+      return (await result.json()).status;
+    }, { timeout: 55000 }).toBe('CONFIRMED');
+    docker('stop');
+    try {
+      expect((await change('unpublish')).status()).toBe(200);
+      expect((await change('publish')).status()).toBe(200);
+      expect((await change('publish')).status()).toBe(200);
+    } finally {
+      docker('start');
+    }
+    const notices = async () => {
+      const result = await request.get(`${app}/api/v1/me/notifications`, { headers: alice.headers });
+      if (result.status() !== 200) return [];
+      return (await result.json()).filter((notice: { bookingId: number; kind: string }) => notice.bookingId === id && notice.kind === 'CHANGE');
+    };
+    await expect.poll(notices, { timeout: 105000 }).toEqual(expect.arrayContaining([
+      expect.objectContaining({ message: 'L’événement a été retiré du catalogue.', channel: 'IN_APP', status: 'SIMULATED' }),
+      expect.objectContaining({ message: 'L’événement est de nouveau publié.', channel: 'IN_APP', status: 'SIMULATED' })
+    ]));
+    expect(await notices()).toHaveLength(2);
+    expect((await (await request.get(`${app}/api/v1/bookings/${id}`, { headers: alice.headers })).json()).status).toBe('CONFIRMED');
+    console.log(`Notifications · réservation ${id} · deux changements rejoués, sans doublon ni rupture de confirmation.`);
+  } finally {
+    await request.put(prefs, { headers: alice.headers, data: original });
+    await Promise.all([admin.context.close(), alice.context.close()]);
+  }
+});
+
 test('Compose HTTPS · webhook Telegram et cloisonnement des comptes', async ({ browser, request }) => {
   const endpoint = process.env.TICKETFLOW_TEST_TELEGRAM;
   test.skip(!app || !endpoint, 'Activez le point d’entrée HTTPS de recette.');

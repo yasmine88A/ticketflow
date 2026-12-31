@@ -72,23 +72,32 @@ class ScheduledNotifications {
         Instant starts = schedule.startsAt() == null ? baseline.startsAt() : schedule.startsAt();
         boolean changed = !baseline.status().equals(schedule.status()) || !baseline.startsAt().equals(starts)
                 || !Objects.equals(baseline.venue(), schedule.venue());
-        int revision = changed ? baseline.revision() + 1 : baseline.revision();
-        if (changed || existing.isEmpty()) {
-            store.observe(booking.bookingId(), new DeliveryStore.Watch(schedule.status(), starts, schedule.venue(), revision),
-                    existing.isPresent());
+        var changes = events.changes(booking.eventId(), booking.confirmedAt().toString(), baseline.lastChangeId(), token);
+        for (var entry : changes) {
+            enqueue(booking, CHANGE, "event-" + entry.id(), changeMessage(entry.kind()), null);
         }
-        if (changed) {
-            String message = switch (schedule.status()) {
-                case "CLOSED" -> "L’événement est fermé. Consultez votre réservation.";
-                case "DRAFT" -> "L’événement a été retiré du catalogue.";
-                default -> "La publication, la date ou le lieu de l’événement a changé.";
-            };
-            enqueue(booking, CHANGE, Integer.toString(revision), message, null);
+        long lastChange = changes.isEmpty() ? baseline.lastChangeId() : changes.getLast().id();
+        if (changed && changes.isEmpty() && lastChange == 0) {
+            enqueue(booking, CHANGE, "legacy-schedule", changeMessage(schedule.status()), null);
+        }
+        if (changed || lastChange != baseline.lastChangeId() || existing.isEmpty()) {
+            store.observe(booking.bookingId(), new DeliveryStore.Watch(schedule.status(), starts, schedule.venue(), lastChange),
+                    existing.isPresent());
         }
         Instant now = Instant.now();
         if ("PUBLISHED".equals(schedule.status()) && starts.isAfter(now) && !starts.isAfter(now.plus(reminderLead))) {
             enqueue(booking, REMINDER, starts.toString(), "Votre événement approche.", starts);
         }
+    }
+
+    private static String changeMessage(String kind) {
+        return switch (kind) {
+            case "CLOSED" -> "L’événement est fermé. Consultez votre réservation.";
+            case "ARCHIVED" -> "L’événement a été archivé. Consultez votre réservation.";
+            case "DRAFT" -> "L’événement a été retiré du catalogue.";
+            case "PUBLISHED" -> "L’événement est de nouveau publié.";
+            default -> "La date, le lieu ou les consignes de l’événement ont changé.";
+        };
     }
 
     private void enqueue(BookingRecipientClient.Upcoming booking, DeliveryStore.Kind kind, String suffix, String message,

@@ -52,18 +52,20 @@ class DeliveryStore {
 
     Optional<Watch> watch(long bookingId) {
         return jdbc.query("""
-                select event_status, starts_at, venue, revision from notification_watch where booking_id = ? for update
-                """, (r, n) -> new Watch(r.getString(1), instant(r, 2), r.getString(3), r.getInt(4)),
+                select event_status, starts_at, venue, last_event_change_id from notification_watch where booking_id = ? for update
+                """, (r, n) -> new Watch(r.getString(1), instant(r, 2), r.getString(3), r.getLong(4)),
                 bookingId).stream().findFirst();
     }
 
     void observe(long bookingId, Watch watch, boolean existing) {
         if (existing) {
-            jdbc.update("update notification_watch set event_status = ?, starts_at = ?, venue = ?, revision = ? where booking_id = ?",
-                    watch.status(), time(watch.startsAt()), watch.venue(), watch.revision(), bookingId);
+            jdbc.update("update notification_watch set event_status = ?, starts_at = ?, venue = ?, last_event_change_id = ? where booking_id = ?",
+                    watch.status(), time(watch.startsAt()), watch.venue(), watch.lastChangeId(), bookingId);
         } else {
-            jdbc.update("insert into notification_watch (event_status, starts_at, venue, revision, booking_id) values (?, ?, ?, ?, ?)",
-                    watch.status(), time(watch.startsAt()), watch.venue(), watch.revision(), bookingId);
+            jdbc.update("""
+                    insert into notification_watch (event_status, starts_at, venue, revision, last_event_change_id, booking_id)
+                    values (?, ?, ?, 0, ?, ?)
+                    """, watch.status(), time(watch.startsAt()), watch.venue(), watch.lastChangeId(), bookingId);
         }
     }
 
@@ -107,7 +109,7 @@ class DeliveryStore {
         return row.getObject(column, OffsetDateTime.class).toInstant();
     }
 
-    record Watch(String status, Instant startsAt, String venue, int revision) {}
+    record Watch(String status, Instant startsAt, String venue, long lastChangeId) {}
     record Preference(Kind kind, Channel channel, Boolean enabled) {}
     record Job(long bookingId, long eventId, String owner, Kind kind, Channel channel, String message, int attempts,
                Instant expectedStart) {}

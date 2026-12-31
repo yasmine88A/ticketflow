@@ -15,6 +15,7 @@ import org.springframework.web.server.ResponseStatusException;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import java.util.List;
+import java.util.Objects;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
@@ -26,11 +27,13 @@ public class EventService {
 
     private final EventRepository repository;
     private final InventoryService inventory;
+    private final EventChanges changes;
     private final Clock clock;
 
-    public EventService(EventRepository repository, InventoryService inventory, Clock clock) {
+    public EventService(EventRepository repository, InventoryService inventory, EventChanges changes, Clock clock) {
         this.repository = repository;
         this.inventory = inventory;
+        this.changes = changes;
         this.clock = clock;
     }
 
@@ -109,8 +112,12 @@ public class EventService {
         if (inventory.activeQuantity(id, clock.instant()) > 0) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Des places sont retenues ou vendues pour cet événement.");
         }
+        var previous = Programme.of(event);
         applyDetails(event, details);
         inventory.replaceTiers(id, details.tiers());
+        if (!Objects.equals(previous, Programme.of(event))) {
+            changes.append(id, "PROGRAMME_CHANGED", clock.instant());
+        }
         return event;
     }
 
@@ -128,6 +135,7 @@ public class EventService {
                         "Archivez un brouillon sans vente ou un événement fermé, après la fin des réservations temporaires.");
             }
             event.setStatus(status);
+            changes.append(id, status.name(), clock.instant());
             return event;
         }
         if (event.getStatus() == EventStatus.ARCHIVED) {
@@ -140,7 +148,16 @@ public class EventService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Renseignez toutes les informations avant de publier.");
         }
         event.setStatus(status);
+        changes.append(id, status.name(), clock.instant());
         return event;
+    }
+
+    private record Programme(Instant begins, Instant ends, String venue, String city, String notes) {
+        static Programme of(Event event) {
+            return new Programme(event.getStartsAt() == null ? null : event.getStartsAt().toInstant(),
+                    event.getEndsAt() == null ? null : event.getEndsAt().toInstant(),
+                    event.getVenue(), event.getCity(), event.getAttendanceNotes());
+        }
     }
 
     private Event lockManaged(Long id, ManagementScope scope) {

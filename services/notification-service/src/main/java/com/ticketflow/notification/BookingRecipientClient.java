@@ -18,5 +18,5 @@ interface BookingRecipientClient {
     List<Upcoming> upcoming(@RequestParam("after") long after, @RequestHeader("X-TicketFlow-Notification-Token") String token);
 
     record Recipient(String ownerSubject, long eventId, boolean active) {}
-    record Upcoming(long bookingId, long eventId, String ownerSubject, Instant startsAt, String venue) {}
+    record Upcoming(long bookingId, long eventId, String ownerSubject, Instant startsAt, String venue, Instant confirmedAt) {}
 }
