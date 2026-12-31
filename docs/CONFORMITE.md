@@ -49,13 +49,13 @@ Audit de la branche `feature/suite-ticketflow` issue de `projet-ticketflow-ui`. 
 |---|---|---|
 | Angular, Gateway, Eureka, Config | Partielle. Modules, BusinessRoutes, Config Server natif/local et JPAs des domaines. | Déploiement cohérent, séparation des accès internes, limites de débit et corrélation. |
 | OpenFeign et résilience | Partielle. Échanges de Booking vers Event, Ticket et Payment, et de Payment vers Booking, avec délais bornés, circuit et reprise persistante. | Qualification d’exploitation et couverture des échanges futurs. |
-| Données par domaine | Partielle. Bases H2 séparées et migrations Flyway pour Customer, Event, Booking, Payment, Ticket, Notification et Assistant. Docker Compose Keycloak. | Recette PostgreSQL de l’ensemble et restauration des sauvegardes. |
+| Données par domaine | Validée en recette. Sept bases PostgreSQL séparées dans Compose, migrations Flyway relevées et test de refus de connexion inter-domaines. Le lanceur Windows conserve ses bases H2. | Qualifier une restauration sur le déploiement cible. |
 | Contrats API | Partielle. DTO, OpenAPI JSON, erreurs HTTP, catalogue paginé, annulation idempotente et lecture privée du profil, des paiements et des billets. | Contrats des modules à venir, cohérence des filtres et validation des schémas. |
 | Identité et secrets | Partielle. Realm local, client public PKCE, JWT issuer/audience/sub et autorisations serveur. | Rôles métier détaillés, identités service, HTTPS, configuration des secrets hors environnement local. |
 | Kafka | Partielle. Broker Docker dédié, topic de confirmation versionné, reprise de l’outbox et déduplication persistante, topic de rejet. Rappels et changements passent par consultation des services et envoi persistant. | Événements de catalogue durables pour capter les changements entre deux relevés, sécurisation et qualification du broker cible. |
 | MCP et LLM | Partielle. MCP Streamable HTTP local, deux outils publics, identité dédiée et adaptateur Chat Completions avec validation et repli. Telegram lit Booking via un contrat privé spécifique. | Qualifier le fournisseur cloud et le réseau privé cible. Les outils MCP personnels du cahier restent à évaluer. |
 | Telegram | Partielle. Liaison persistante, limites, repli, dédoublonnage et demande `sendMessage` en sortie du webhook. | Qualifier la livraison réelle et la supervision du webhook. |
-| Docker et exploitation | Partielle. Compose Keycloak et Kafka dédié, Dockerfile Customer, lanceur Windows et santé locale. | Compose de bout en bout, réseaux et volumes, tests de reprise en déploiement, profils démo et procédure de sauvegarde. |
+| Docker et exploitation | Validée en recette. Démarrage Compose avec PostgreSQL, Keycloak, Kafka, Config Server, Eureka, Gateway et Angular. Le parcours achat, billet et annulation passe dans Brave. | Qualifier l’hébergement, la restauration et la reprise sur l’infrastructure cible. |
 | Documentation et preuves | Partielle. README, OpenAPI, DEMONSTRATION et VALIDATION. | Diagramme du déploiement livré, recette complète et références de vérification par exigence. |
 
 ## Arbitrages et ordre de réalisation
@@ -68,7 +68,7 @@ Audit de la branche `feature/suite-ticketflow` issue de `projet-ticketflow-ui`. 
 
 ## Reste à livrer en priorité
 
-1. Qualifier la persistance, la reprise et les sauvegardes sur le déploiement cible. Le lanceur de rendu démarre Java et Angular sur Windows et Docker Compose pour Keycloak et Kafka. Un Compose de bout en bout reste à livrer.
+1. Qualifier la restauration et la reprise sur le déploiement cible. La pile Compose de bout en bout est vérifiée localement avec PostgreSQL et des données isolées.
 2. Compléter la fiche, l’archivage, les permissions d’écriture de l’organisateur, les opérations de profil et de fermeture de compte ainsi que le périmètre du rôle support. Centraliser l’audit des opérations privilégiées et sa conservation.
 3. Configurer le fournisseur cloud, le bot Telegram avec son URL HTTPS et le canal e-mail réel, puis vérifier leur livraison et leur gestion des pannes. Les recettes locales restent disponibles avec Ollama, les règles locales et les canaux simulés.
 4. Qualifier la réinitialisation explicite de la mémoire serveur, l’accessibilité et l’exploitation avec les autres rôles du cahier des charges.

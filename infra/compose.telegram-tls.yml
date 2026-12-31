@@ -1,0 +1,11 @@
+services:
+  telegram-tls:
+    image: nginx:alpine
+    ports:
+      - "127.0.0.1:14443:443"
+    volumes:
+      - ./compose/telegram-tls.conf:/etc/nginx/conf.d/default.conf:ro
+      - ../.local-run/compose-rendu/tls:/etc/nginx/telegram:ro
+    depends_on:
+      gateway:
+        condition: service_healthy

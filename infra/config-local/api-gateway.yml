@@ -13,11 +13,13 @@ spring:
             cors-configurations:
               '[/**]':
                 allowedOrigins:
-                  - http://localhost:4200
+                  - ${TICKETFLOW_WEB_ORIGIN:http://localhost:4200}
                 allowedMethods:
                   - GET
                   - POST
                   - PUT
+                  - PATCH
+                  - DELETE
                   - OPTIONS
                 allowedHeaders:
                   - Authorization

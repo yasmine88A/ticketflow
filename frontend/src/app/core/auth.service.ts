@@ -7,7 +7,8 @@ import Keycloak from 'keycloak-js';
 @Injectable({ providedIn: 'root' })
 export class AuthService {
   private readonly keycloak = new Keycloak({
-    url: 'http://localhost:8180', realm: 'ticketflow', clientId: 'ticketflow-web'
+    url: document.querySelector<HTMLMetaElement>('meta[name="ticketflow-oidc-url"]')?.content ?? 'http://localhost:8180',
+    realm: 'ticketflow', clientId: 'ticketflow-web'
   });
   readonly connected = signal(false);
   readonly subject = signal('');

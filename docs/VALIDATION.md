@@ -1,5 +1,11 @@
 # Résultats de validation TicketFlow
 
+## Déploiement Docker Compose et PostgreSQL
+
+Dans le projet isolé `ticketflow-rendu`, les sept historiques Flyway sont présents sur PostgreSQL 16 et toutes les migrations relevées réussissent. Le rôle `booking` ne peut pas se connecter à la base `ticket`. Le projet conserve séparément le Keycloak et la base de données historique de l’installation Windows.
+
+La recette Brave de l’événement nº 6 et de la réservation nº 2 confirme un paiement simulé à 60 MAD, l’émission d’un billet et son invalidation avec le même code après annulation. La synthèse affiche deux places disponibles, 60 MAD bruts, 60 MAD remboursés et un net de 0 MAD. Le test accepte la réponse HTTP 202 lorsque la réservation est encore en rapprochement, puis attend le blocage durable. Les premières tentatives ont permis de corriger les contrôles de santé, l’adresse de Config Server et la conservation de l’origine HTTP au travers du proxy web.
+
 ## FR-011 et FR-012 · Reprise après arrêt forcé · 31 décembre 2026
 
 Le test isolé utilise deux copies indépendantes du même fichier H2 de recette. Avec Ticket Service sous H2 2.5.250, la requête d’émission confirme deux billets. Après l’arrêt forcé, aucun des deux ne reste sur disque. Avec H2 2.6.260, les deux billets survivent au premier arrêt. Le rejeu conserve les mêmes codes et les deux invalidations restent enregistrées après le deuxième arrêt. Le correctif H2 porte sur la perte d’écritures validées après la réouverture d’une base ayant subi un arrêt brutal. [Incident H2 #4446](https://github.com/h2database/h2database/issues/4446) · [Notes de version H2 2.6.260](https://github.com/h2database/h2database/releases/tag/version-2.6.260)
