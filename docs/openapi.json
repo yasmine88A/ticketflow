@@ -230,6 +230,13 @@
         }
       }
     },
+    "/api/v1/assistant/conversations/{id}": {
+      "delete": {
+        "summary": "Effacer un contexte public dont le client détient la référence opaque",
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "string", "format": "uuid" } }],
+        "responses": { "204": { "description": "Contexte effacé ou déjà absent" } }
+      }
+    },
     "/api/v1/assistant/search": {
       "post": {
         "summary": "Poser une question publique ou affiner sa recherche",

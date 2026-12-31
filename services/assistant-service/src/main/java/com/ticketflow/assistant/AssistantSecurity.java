@@ -46,6 +46,7 @@ class AssistantSecurity {
                         .requestMatchers(HttpMethod.GET, "/actuator/health", "/api/v1/assistant/events",
                                 "/api/v1/assistant/events/*").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/assistant/search", "/webhooks/telegram").permitAll()
+                        .requestMatchers(HttpMethod.DELETE, "/api/v1/assistant/conversations/*").permitAll()
                         .requestMatchers("/api/v1/me/telegram", "/api/v1/me/telegram/link-code").hasRole("CUSTOMER")
                         .anyRequest().denyAll())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> jwt.jwtAuthenticationConverter(converter))).build();

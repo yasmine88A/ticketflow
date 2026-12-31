@@ -23,9 +23,10 @@ class NoticeChannel {
     private final URI endpoint;
     private final String token;
     private final JsonMapper json;
+    private final SmtpNoticeSender smtp;
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build();
 
-    NoticeChannel(Environment environment, JsonMapper json,
+    NoticeChannel(Environment environment, JsonMapper json, SmtpNoticeSender smtp,
             @Value("${ticketflow.notification.demo-outage-file:}") String outageFile,
             @Value("${TICKETFLOW_EMAIL_DELIVERY_URL:}") String endpoint,
             @Value("${TICKETFLOW_EMAIL_DELIVERY_TOKEN:}") String token) {
@@ -34,18 +35,21 @@ class NoticeChannel {
         this.endpoint = demo || endpoint.isBlank() ? null : URI.create(endpoint);
         this.token = token;
         this.json = json;
+        this.smtp = smtp;
         if (this.endpoint != null && (!"https".equals(this.endpoint.getScheme()) || this.endpoint.getHost() == null
                 || this.endpoint.getUserInfo() != null || token.isBlank())) {
             throw new IllegalArgumentException("Le canal e-mail requiert une URL HTTPS et une identité de service.");
         }
     }
 
-    boolean demo() { return demo; }
+    boolean simulated(DeliveryStore.Channel channel) { return demo && !(smtp.test() && channel == DeliveryStore.Channel.EMAIL); }
 
     boolean deliver(UUID id, DeliveryStore.Job job, String address) {
-        if (demo) return outageFile == null || !Files.exists(outageFile);
+        if (simulated(job.channel())) return outageFile == null || !Files.exists(outageFile);
         if (job.channel() == DeliveryStore.Channel.IN_APP) return true;
-        if (endpoint == null || address == null) return false;
+        if (address == null) return false;
+        if (smtp.enabled()) return smtp.send(id, job, address);
+        if (endpoint == null) return false;
         try {
             String body = json.writeValueAsString(Map.of("to", address, "subject", "TicketFlow",
                     "text", job.message() + " Réservation nº " + job.bookingId() + "."));

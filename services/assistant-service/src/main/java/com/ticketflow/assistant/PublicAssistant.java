@@ -6,6 +6,7 @@ import java.util.regex.Pattern;
 import org.springframework.http.CacheControl;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -48,6 +49,12 @@ class PublicAssistant {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Limitez la demande à 250 caractères.");
         }
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(conversation.answer(form.message(), form.conversationId()));
+    }
+
+    @DeleteMapping("/conversations/{id}")
+    ResponseEntity<Void> clear(@PathVariable UUID id) {
+        conversation.clear(id);
+        return ResponseEntity.noContent().cacheControl(CacheControl.noStore()).build();
     }
 
     @GetMapping("/events/{id}")

@@ -109,6 +109,8 @@ class ConversationSearch {
         return contexts.get(id);
     }
 
+    synchronized void clear(UUID id) { contexts.remove(id); }
+
     private synchronized UUID remember(UUID candidate, Criteria criteria) {
         Instant now = Instant.now();
         contexts.values().removeIf(context -> !context.expiresAt().isAfter(now));

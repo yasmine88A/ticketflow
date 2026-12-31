@@ -186,6 +186,9 @@ export class ApiService {
     return this.http.post<AssistantTurn>('/api/v1/assistant/search', { message, conversationId });
   }
   assistantEvent(id: number) { return this.http.get<AssistantEvent>('/api/v1/assistant/events/' + id); }
+  clearAssistant(conversationId: string) {
+    return this.http.delete<void>('/api/v1/assistant/conversations/' + encodeURIComponent(conversationId));
+  }
   reserve(input: ReservationInput, key: string) {
     return this.http.post<Booking>('/api/v1/bookings', input, { headers: { 'Idempotency-Key': key } });
   }

@@ -115,6 +115,26 @@ export class AssistantChatComponent {
     this.input()?.nativeElement.focus();
   }
 
+  clear(): void {
+    if (this.busy()) return;
+    const id = this.conversationId;
+    if (!id) { this.clearMessages(); return; }
+    this.busy.set(true);
+    this.api.clearAssistant(id).pipe(takeUntilDestroyed(this.destroy), finalize(() => this.busy.set(false)))
+      .subscribe({
+        next: () => this.clearMessages(),
+        error: () => this.addAnswer('L’effacement est momentanément indisponible. Réessayez dans un instant.')
+      });
+  }
+
+  private clearMessages(): void {
+    this.conversationId = null;
+    this.messages.set([]);
+    this.detail.set(null);
+    this.query = '';
+    this.input()?.nativeElement.focus();
+  }
+
   private addAnswer(text: string, events: AssistantEvent[] = [], criteria: AssistantTurn['criteria'] = null): void {
     this.messages.update(messages => [...messages, { kind: 'answer', text, events, criteria }]);
     this.scrollAfterRender();

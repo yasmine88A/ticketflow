@@ -2,6 +2,7 @@ import { expect, test, APIRequestContext, APIResponse, Browser, Page, Response }
 import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { request as httpsRequest } from 'node:https';
 import path from 'node:path';
 
 const app = process.env.TICKETFLOW_COMPOSE_WEB;
@@ -197,4 +198,133 @@ test('Compose rôles · profil, organisateur, support et audit corrélé', async
   } finally {
     await Promise.all([admin.context.close(), manager.context.close(), support.context.close(), alice.context.close(), bob.context.close()]);
   }
+});
+
+test('Compose SMTP · confirmation reçue dans Mailpit sans doublon au rejeu', async ({ browser, request }) => {
+  const mailbox = process.env.TICKETFLOW_TEST_MAILBOX;
+  test.skip(!app || !mailbox, 'Activez le profil Mailpit local.');
+  test.setTimeout(220000);
+  const admin = await signIn(browser, 'catalogue-admin', '/administration', '/api/v1/admin/events');
+  const alice = await signIn(browser, 'alice', '/mes-reservations', '/api/v1/me/bookings');
+  const prefs = `${app}/api/v1/me/notification-preferences`;
+  const original = await (await request.get(prefs, { headers: alice.headers })).json();
+  try {
+    expect((await request.put(prefs, { headers: alice.headers, data: {
+      confirmationsEnabled: original.confirmationsEnabled,
+      channels: [{ kind: 'CONFIRMATION', channel: 'EMAIL', enabled: true }]
+    } })).status()).toBe(200);
+    const created = await request.post(`${app}/api/v1/admin/events`, { headers: admin.headers, data: syntheticEvent() });
+    expect(created.status()).toBe(201);
+    const eventId = (await created.json()).event.id;
+    const published = await request.post(`${app}/api/v1/admin/events/${eventId}/publish`, { headers: admin.headers });
+    expect(published.status()).toBe(200);
+    const event = (await published.json()).event;
+    const reserve = await request.post(`${app}/api/v1/bookings`, { headers: { ...alice.headers, 'Idempotency-Key': randomUUID() },
+      data: { eventId, tierId: event.tiers[0].id, quantity: 1 } });
+    const id = (await heldBooking(request, reserve, alice.headers)).id;
+    const payment = () => request.post(`${app}/api/v1/payments/${id}/simulate`,
+      { headers: { ...alice.headers, 'Idempotency-Key': key }, data: { scenario: 'SUCCESS' } });
+    const key = randomUUID();
+    const paid = await payment();
+    expect(paid.status()).toBe(201);
+    const messages = async () => {
+      const response = await request.get(`${mailbox}/api/v1/messages`);
+      expect(response.status()).toBe(200);
+      const list = await response.json() as { messages: { Subject: string; To: { Address: string }[] }[] };
+      return list.messages.filter(message => message.Subject === `TicketFlow · Réservation n° ${id}`);
+    };
+    await expect.poll(messages, { timeout: 45000 }).toEqual([
+      expect.objectContaining({ To: [expect.objectContaining({ Address: 'alice@example.test' })] })
+    ]);
+    expect([200, 201]).toContain((await payment()).status());
+    await expect.poll(async () => {
+      const notices = await request.get(`${app}/api/v1/me/notifications`, { headers: alice.headers });
+      expect(notices.status()).toBe(200);
+      return (await notices.json()).filter((notice: { bookingId: number; channel: string }) =>
+        notice.bookingId === id && notice.channel === 'EMAIL');
+    }).toEqual([expect.objectContaining({ status: 'DELIVERED', attempts: 1 })]);
+    expect(await messages()).toHaveLength(1);
+    console.log(`Mailpit · réservation ${id} · une confirmation reçue, livraison enregistrée, rejeu sans deuxième message.`);
+  } finally {
+    await request.put(prefs, { headers: alice.headers, data: original });
+    await Promise.all([admin.context.close(), alice.context.close()]);
+  }
+});
+
+test('Compose HTTPS · webhook Telegram et cloisonnement des comptes', async ({ browser, request }) => {
+  const endpoint = process.env.TICKETFLOW_TEST_TELEGRAM;
+  test.skip(!app || !endpoint, 'Activez le point d’entrée HTTPS de recette.');
+  test.setTimeout(220000);
+  const lab = path.resolve(__dirname, '../../.local-run/compose-rendu');
+  const ca = readFileSync(path.join(lab, 'tls/certificate.pem'));
+  const secret = readFileSync(path.join(lab, 'runtime.env'), 'utf8').match(/^TF_TELEGRAMWEBHOOK=([0-9a-f]+)\r?$/m)?.[1];
+  const admin = await signIn(browser, 'catalogue-admin', '/administration', '/api/v1/admin/events');
+  const alice = await signIn(browser, 'alice', '/mes-reservations', '/api/v1/me/bookings');
+  const bob = await signIn(browser, 'bob', '/mes-reservations', '/api/v1/me/bookings');
+  const account = `${app}/api/v1/me/telegram`;
+  let updateId = Date.now() * 100;
+  const aliceChat = updateId + 50;
+  const bobChat = updateId + 51;
+  const send = (chat: number, text: string, key = secret ?? '', id = ++updateId) => new Promise<{status: number; reply?: string}>((resolve, reject) => {
+    const body = JSON.stringify({ update_id: id, message: { text, date: Math.floor(Date.now() / 1000),
+      chat: { id: chat, type: 'private' }, from: { id: chat, is_bot: false } } });
+    const call = httpsRequest(endpoint!, { method: 'POST', ca, timeout: 8000, headers: { 'Content-Type': 'application/json',
+      'Content-Length': Buffer.byteLength(body), 'X-Telegram-Bot-Api-Secret-Token': key } }, response => {
+      let reply = '';
+      response.setEncoding('utf8');
+      response.on('data', chunk => { reply += chunk; });
+      response.on('end', () => {
+        if (response.statusCode !== 200 || !reply) {
+          resolve({ status: response.statusCode ?? 0 });
+          return;
+        }
+        try {
+          resolve({ status: 200, reply: JSON.parse(reply).reply });
+        } catch {
+          reject(new Error('Le webhook a renvoyé un corps non JSON.'));
+        }
+      });
+    });
+    call.on('error', reject);
+    call.on('timeout', () => call.destroy(new Error('Délai du webhook dépassé.')));
+    call.end(body);
+  });
+  try {
+    expect(secret).toBeTruthy();
+    const event = await request.post(`${app}/api/v1/admin/events`, { headers: admin.headers, data: syntheticEvent() });
+    expect(event.status()).toBe(201);
+    const eventId = (await event.json()).event.id;
+    const published = await request.post(`${app}/api/v1/admin/events/${eventId}/publish`, { headers: admin.headers });
+    expect(published.status()).toBe(200);
+    const tierId = (await published.json()).event.tiers[0].id;
+    const hold = await request.post(`${app}/api/v1/bookings`, { headers: { ...alice.headers, 'Idempotency-Key': randomUUID() },
+      data: { eventId, tierId, quantity: 1 } });
+    const id = (await heldBooking(request, hold, alice.headers)).id;
+    const aliceCode = (await (await request.post(account + '/link-code', { headers: alice.headers })).json()).value;
+    const bobCode = (await (await request.post(account + '/link-code', { headers: bob.headers })).json()).value;
+    expect((await send(aliceChat, '/start ' + aliceCode, 'faux-secret')).status).toBe(401);
+    const linkId = ++updateId;
+    expect((await send(aliceChat, '/start ' + aliceCode, secret, linkId)).reply).toContain('Compte TicketFlow lié');
+    expect(await send(aliceChat, '/start ' + aliceCode, secret, linkId)).toEqual({ status: 200 });
+    expect((await send(bobChat, '/start ' + bobCode)).reply).toContain('Compte TicketFlow lié');
+    expect((await send(aliceChat, '/reservation ' + id)).reply).toContain(`Réservation n° ${id}`);
+    expect((await send(bobChat, '/reservation ' + id)).reply).toBe('Réservation introuvable dans votre compte.');
+    console.log(`Webhook HTTPS vérifié avec certificat local · réservation ${id} visible pour Alice et refusée pour Bob.`);
+  } finally {
+    await request.delete(account, { headers: alice.headers });
+    await request.delete(account, { headers: bob.headers });
+    await Promise.all([admin.context.close(), alice.context.close(), bob.context.close()]);
+  }
+});
+
+test('Compose assistant · effacement du contexte de recherche', async ({ request }) => {
+  test.skip(!app, 'Activez la pile PostgreSQL isolée.');
+  const search = `${app}/api/v1/assistant/search`;
+  const initial = await request.post(search, { data: { message: 'Je cherche un atelier à Casablanca ce week-end' } });
+  expect(initial.status()).toBe(200);
+  const conversationId = (await initial.json()).conversationId;
+  expect(conversationId).toBeTruthy();
+  expect((await request.delete(`${app}/api/v1/assistant/conversations/${conversationId}`)).status()).toBe(204);
+  const followUp = await request.post(search, { data: { conversationId, message: 'Et parmi ceux-là, lesquels commencent après 18 h ?' } });
+  expect((await followUp.json()).message).toContain('Je n’ai plus la recherche de départ');
 });

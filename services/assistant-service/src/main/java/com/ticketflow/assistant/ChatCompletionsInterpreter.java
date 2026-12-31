@@ -43,12 +43,13 @@ class ChatCompletionsInterpreter implements SearchInterpreter {
     ChatCompletionsInterpreter(JsonMapper json,
             @Value("${ticketflow.assistant.llm-url:}") String endpoint,
             @Value("${ticketflow.assistant.llm-model:}") String model,
-            @Value("${TICKETFLOW_LLM_API_KEY:}") String credential) {
+            @Value("${TICKETFLOW_LLM_API_KEY:}") String credential,
+            @Value("${TICKETFLOW_LLM_ALLOW_DOCKER_OLLAMA:false}") boolean allowDockerOllama) {
         this.json = json.rebuild().enable(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES).build();
         this.endpoint = endpoint.isBlank() ? null : URI.create(endpoint);
         this.model = model;
         this.credential = credential;
-        if (this.endpoint != null && !secureEndpoint(this.endpoint)) {
+        if (this.endpoint != null && !secureEndpoint(this.endpoint, allowDockerOllama, credential)) {
             throw new IllegalArgumentException("Configurez un endpoint LLM HTTPS ou en boucle locale.");
         }
     }
@@ -81,10 +82,12 @@ class ChatCompletionsInterpreter implements SearchInterpreter {
         return Optional.empty();
     }
 
-    private static boolean secureEndpoint(URI endpoint) {
+    private static boolean secureEndpoint(URI endpoint, boolean allowDockerOllama, String credential) {
         return endpoint.getUserInfo() == null && endpoint.getHost() != null
                 && ("https".equalsIgnoreCase(endpoint.getScheme())
                 || ("http".equalsIgnoreCase(endpoint.getScheme())
-                && List.of("localhost", "127.0.0.1", "[::1]").contains(endpoint.getHost())));
+                && (List.of("localhost", "127.0.0.1", "[::1]").contains(endpoint.getHost())
+                || (allowDockerOllama && credential.isBlank() && endpoint.getHost().equals("host.docker.internal")
+                && endpoint.getPort() == 11434 && "/v1/chat/completions".equals(endpoint.getPath())))));
     }
 }

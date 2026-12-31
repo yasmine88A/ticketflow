@@ -13,6 +13,9 @@
     </header>
 
     <div #transcript class="transcript" role="log" aria-label="Conversation" tabindex="0">
+      @if (messages().length) {
+        <button class="action" type="button" [disabled]="busy()" (click)="clear()">Effacer la conversation</button>
+      }
       @if (!messages().length) {
         <div class="bubble answer">
           <p>Cherchez un événement par nom, catégorie, ville, date ou budget.</p>

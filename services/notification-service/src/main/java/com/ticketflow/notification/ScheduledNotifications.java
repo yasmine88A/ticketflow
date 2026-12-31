@@ -120,7 +120,7 @@ class ScheduledNotifications {
                 return;
             }
             if (channel.deliver(id, job, store.address(job.owner()))) {
-                store.finish(id, channel.demo() ? SIMULATED : DELIVERED, job.attempts() + 1, Instant.now());
+                store.finish(id, channel.simulated(job.channel()) ? SIMULATED : DELIVERED, job.attempts() + 1, Instant.now());
                 return;
             }
         } catch (FeignException.NotFound absent) {

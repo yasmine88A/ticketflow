@@ -38,6 +38,7 @@ public class GatewaySecurity {
                                 "/api/v1/events", "/api/v1/events/*",
                                 "/api/v1/assistant/events", "/api/v1/assistant/events/*").permitAll()
                         .pathMatchers(HttpMethod.POST, "/api/v1/assistant/search", "/webhooks/telegram").permitAll()
+                        .pathMatchers(HttpMethod.DELETE, "/api/v1/assistant/conversations/*").permitAll()
                         .pathMatchers("/api/**").authenticated()
                         .anyExchange().denyAll())
                 .oauth2ResourceServer(oauth -> oauth.jwt(jwt -> {}))
