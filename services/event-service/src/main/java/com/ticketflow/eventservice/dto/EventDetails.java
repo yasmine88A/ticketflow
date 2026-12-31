@@ -21,9 +21,12 @@ public record EventDetails(
         @NotNull @Positive @Max(Integer.MAX_VALUE) @Digits(integer = 10, fraction = 0) BigDecimal capacity,
         @NotNull @Size(min = 1, max = 12) List<@NotNull @Valid TierInput> tiers,
         @Size(max = 100) String city,
-        LocalDateTime startsAtLocal) {
+        LocalDateTime startsAtLocal,
+        @Size(max = 160) String organizerName,
+        String endsAtLocal,
+        @Size(max = 1600) String attendanceNotes) {
     public EventDetails(String name, String description, OffsetDateTime startsAt, String venue, String category,
                         BigDecimal capacity, List<TierInput> tiers) {
-        this(name, description, startsAt, venue, category, capacity, tiers, null, null);
+        this(name, description, startsAt, venue, category, capacity, tiers, null, null, null, null, null);
     }
 }

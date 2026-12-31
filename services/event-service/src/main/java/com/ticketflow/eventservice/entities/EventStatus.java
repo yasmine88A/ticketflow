@@ -1,5 +1,5 @@
 package com.ticketflow.eventservice.entities;
 
 public enum EventStatus {
-    DRAFT, PUBLISHED, CLOSED
+    DRAFT, PUBLISHED, CLOSED, ARCHIVED
 }

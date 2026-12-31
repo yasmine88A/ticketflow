@@ -176,7 +176,8 @@ class EventApiTests {
                 .andExpect(jsonPath("$.hasNext").value(false));
         mvc.perform(get(ADMIN + "/" + outside + "/summary").with(manager)).andExpect(status().isNotFound());
         mvc.perform(get(summary).with(otherManager)).andExpect(status().isNotFound());
-        mvc.perform(get(ADMIN + "/" + assigned).with(manager)).andExpect(status().isForbidden());
+        mvc.perform(get(ADMIN + "/" + assigned).with(manager)).andExpect(status().isOk());
+        mvc.perform(get(ADMIN + "/" + outside).with(manager)).andExpect(status().isNotFound());
         verifyNoInteractions(reports);
 
         var sold = new BigDecimal("60.00");

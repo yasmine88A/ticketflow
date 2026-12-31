@@ -19,9 +19,13 @@ import { timeout } from 'rxjs';
         }
         @if (auth.isCustomer()) {
           <a routerLink="/mes-notifications" routerLinkActive="active">Notifications</a>
+          <a routerLink="/mon-profil" routerLinkActive="active">Mon profil</a>
         }
         @if (auth.canManageEvents()) {
           <a routerLink="/administration" routerLinkActive="active">{{ auth.isAdmin() ? 'Administration' : 'Gestion des événements' }}</a>
+        }
+        @if (auth.canSupport()) {
+          <a routerLink="/support" routerLinkActive="active">Support</a>
         }
       </nav>
       <div class="account">

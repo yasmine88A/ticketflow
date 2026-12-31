@@ -25,6 +25,11 @@ public class Event {
     private String description;
 
     private OffsetDateTime startsAt;
+    private OffsetDateTime endsAt;
+    @Column(length = 160)
+    private String organizerName;
+    @Column(length = 1600)
+    private String attendanceNotes;
     private String venue;
     @Column(length = 100)
     private String city;
@@ -82,6 +87,12 @@ public class Event {
 
     public String getDescription() { return description; }
     public OffsetDateTime getStartsAt() { return startsAt; }
+    public OffsetDateTime getEndsAt() { return endsAt; }
+    public String getOrganizerName() { return organizerName; }
+    public String getAttendanceNotes() { return attendanceNotes; }
+    public void setOrganizerName(String organizerName) { this.organizerName = organizerName; }
+    public void setEndsAt(OffsetDateTime endsAt) { this.endsAt = endsAt; }
+    public void setAttendanceNotes(String attendanceNotes) { this.attendanceNotes = attendanceNotes; }
     public String getVenue() { return venue; }
     public String getCity() { return city; }
     public void setCity(String city) { this.city = city; }

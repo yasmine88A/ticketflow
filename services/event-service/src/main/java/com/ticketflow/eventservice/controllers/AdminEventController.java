@@ -12,6 +12,7 @@ import feign.FeignException;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Size;
 import java.math.BigDecimal;
+import java.net.URI;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
@@ -20,6 +21,7 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -79,35 +81,41 @@ public class AdminEventController {
     }
 
     @GetMapping("/{id}")
-    public AdminEventResponse detail(@PathVariable Long id) {
-        return view(service.getForAdmin(id));
+    public AdminEventResponse detail(@PathVariable Long id, Authentication auth, @AuthenticationPrincipal Jwt jwt) {
+        return view(service.getForManagement(id, scope(auth, jwt)));
     }
 
     @PostMapping
-    @ResponseStatus(HttpStatus.CREATED)
-    public AdminEventResponse create(@Valid @RequestBody EventDetails request, @AuthenticationPrincipal Jwt jwt) {
-        return audited("create", jwt, service.createDraft(request));
+    public ResponseEntity<AdminEventResponse> create(@Valid @RequestBody EventDetails request,
+            Authentication auth, @AuthenticationPrincipal Jwt jwt) {
+        var event = service.createDraft(request, scope(auth, jwt));
+        return ResponseEntity.created(URI.create("/api/v1/admin/events/" + event.getId())).body(audited("create", jwt, event));
     }
 
     @PutMapping("/{id}")
     public AdminEventResponse update(@PathVariable Long id, @Valid @RequestBody EventDetails request,
-                                     @AuthenticationPrincipal Jwt jwt) {
-        return audited("update", jwt, service.updateDraft(id, request));
+                                     Authentication auth, @AuthenticationPrincipal Jwt jwt) {
+        return audited("update", jwt, service.updateDraft(id, request, scope(auth, jwt)));
     }
 
     @PostMapping("/{id}/publish")
-    public AdminEventResponse publish(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
-        return audited("publish", jwt, service.changeStatus(id, EventStatus.PUBLISHED));
+    public AdminEventResponse publish(@PathVariable Long id, Authentication auth, @AuthenticationPrincipal Jwt jwt) {
+        return audited("publish", jwt, service.changeStatus(id, EventStatus.PUBLISHED, scope(auth, jwt)));
     }
 
     @PostMapping("/{id}/unpublish")
-    public AdminEventResponse unpublish(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
-        return audited("unpublish", jwt, service.changeStatus(id, EventStatus.DRAFT));
+    public AdminEventResponse unpublish(@PathVariable Long id, Authentication auth, @AuthenticationPrincipal Jwt jwt) {
+        return audited("unpublish", jwt, service.changeStatus(id, EventStatus.DRAFT, scope(auth, jwt)));
     }
 
     @PostMapping("/{id}/close")
-    public AdminEventResponse close(@PathVariable Long id, @AuthenticationPrincipal Jwt jwt) {
-        return audited("close", jwt, service.changeStatus(id, EventStatus.CLOSED));
+    public AdminEventResponse close(@PathVariable Long id, Authentication auth, @AuthenticationPrincipal Jwt jwt) {
+        return audited("close", jwt, service.changeStatus(id, EventStatus.CLOSED, scope(auth, jwt)));
+    }
+
+    @PostMapping("/{id}/archive")
+    public AdminEventResponse archive(@PathVariable Long id, Authentication auth, @AuthenticationPrincipal Jwt jwt) {
+        return audited("archive", jwt, service.changeStatus(id, EventStatus.ARCHIVED, scope(auth, jwt)));
     }
 
     private AdminEventResponse audited(String action, Jwt jwt, Event event) {
@@ -122,6 +130,10 @@ public class AdminEventController {
 
     private static boolean isAdmin(Authentication authentication) {
         return authentication.getAuthorities().contains(new SimpleGrantedAuthority("ROLE_ADMIN"));
+    }
+
+    private static EventService.ManagementScope scope(Authentication auth, Jwt jwt) {
+        return new EventService.ManagementScope(isAdmin(auth), jwt.getSubject());
     }
 
     public record ManagerAssignment(@Size(max = 255) String managerSubject) {}

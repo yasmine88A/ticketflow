@@ -8,6 +8,9 @@ export interface EventDetails {
   startsAtLocal?: string;
   venue: string;
   city?: string;
+  organizerName?: string;
+  endsAtLocal?: string;
+  attendanceNotes?: string;
   category: string;
   capacity: number;
   tiers: TierDetails[];
@@ -30,6 +33,9 @@ export interface EventItem {
   startsAtLocal: string | null;
   venue: string | null;
   city?: string | null;
+  organizerName?: string | null;
+  endsAtLocal?: string | null;
+  attendanceNotes?: string | null;
   category: string | null;
   priceMad: number | null;
   capacity: number | null;
@@ -40,7 +46,14 @@ export interface CatalogueFilters { q: string; city: string; category: string; f
 export interface CataloguePage { events: EventItem[]; hasMore: boolean; unverifiedCriteria: string[]; }
 export interface AdminEvent {
   event: EventItem;
-  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED';
+  status: 'DRAFT' | 'PUBLISHED' | 'CLOSED' | 'ARCHIVED';
+}
+export interface CustomerProfile {
+  firstName: string | null;
+  lastName: string | null;
+  email: string | null;
+  emailVerified: boolean;
+  closureRequestedAt: string | null;
 }
 export interface AdminEventPage {
   items: AdminEvent[];
@@ -177,7 +190,15 @@ export class ApiService {
     return this.http.post<Booking>('/api/v1/bookings', input, { headers: { 'Idempotency-Key': key } });
   }
   mine() { return this.http.get<Booking[]>('/api/v1/me/bookings'); }
-  initializeProfile() { return this.http.put('/api/v1/me/profile', null); }
+  initializeProfile() { return this.http.put<CustomerProfile>('/api/v1/me/profile', null); }
+  updateProfile(firstName: string, lastName: string) {
+    return this.http.patch<CustomerProfile>('/api/v1/me/profile', { firstName, lastName });
+  }
+  requestProfileClosure() { return this.http.put<CustomerProfile>('/api/v1/me/profile/closure-request', null); }
+  supportHealth() { return this.http.get<Record<string, boolean>>('/api/v1/support/health'); }
+  supportBooking(id: number) {
+    return this.http.get<Pick<Booking, 'id' | 'status' | 'cancellationStage' | 'ticketsIssued'>>('/api/v1/support/bookings/' + id);
+  }
   booking(id: number) { return this.http.get<Booking>('/api/v1/bookings/' + id); }
   cancelBooking(id: number) { return this.http.put<Booking>('/api/v1/bookings/' + id + '/cancellation', null); }
   simulation() { return this.http.get<{ enabled: boolean }>('/api/v1/payments/simulation'); }
@@ -206,7 +227,7 @@ export class ApiService {
   updateEvent(id: number, details: EventDetails) {
     return this.http.put<AdminEvent>(this.adminPath + '/' + id, details);
   }
-  setPublication(id: number, action: 'publish' | 'unpublish' | 'close') {
+  setPublication(id: number, action: 'publish' | 'unpublish' | 'close' | 'archive') {
     return this.http.post<AdminEvent>(this.adminPath + '/' + id + '/' + action, null);
   }
 }

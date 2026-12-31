@@ -30,10 +30,13 @@ interface PendingSubmission {
           @if (item.description) { <p class="detail-intro event-description">{{ item.description }}</p> }
           <dl class="event-facts">
             @if (item.startsAtLocal) { <div><dt>Date et heure au Maroc</dt><dd>{{ formatDate(item.startsAtLocal) }}</dd></div> }
+            @if (item.endsAtLocal) { <div><dt>Fin prévue au Maroc</dt><dd>{{ formatDate(item.endsAtLocal) }}</dd></div> }
             @if (item.venue) { <div><dt>Lieu</dt><dd>{{ item.venue }}</dd></div> }
+            @if (item.organizerName) { <div><dt>Organisateur</dt><dd>{{ item.organizerName }}</dd></div> }
             @if (item.capacity !== null) { <div><dt>Capacité de l’événement</dt><dd>{{ item.capacity }} personnes</dd></div> }
             <div><dt>Référence de l’événement</dt><dd>#{{ item.id }}</dd></div>
           </dl>
+          @if (item.attendanceNotes) { <h2>Modalités et accès</h2><p class="event-description">{{ item.attendanceNotes }}</p> }
           @if (reserveError()) { <p class="notice notice-error" role="alert">{{ reserveError() }}</p> }
           @if (booking(); as result) {
             <div class="notice notice-success" role="status">

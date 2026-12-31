@@ -536,7 +536,7 @@
         }
       },
       "post": {
-        "summary": "Créer un brouillon complet (ADMIN)",
+        "summary": "Créer un brouillon complet (ADMIN ou organisateur)",
         "security": [
           {
             "bearerAuth": []
@@ -588,7 +588,7 @@
         }
       ],
       "get": {
-        "summary": "Lire la fiche administrative (ADMIN)",
+        "summary": "Lire la fiche administrative (ADMIN ou organisateur affecté)",
         "security": [
           {
             "bearerAuth": []
@@ -617,7 +617,7 @@
         }
       },
       "put": {
-        "summary": "Modifier un brouillon (ADMIN)",
+        "summary": "Modifier un événement (ADMIN ou organisateur affecté)",
         "security": [
           {
             "bearerAuth": []
@@ -675,7 +675,7 @@
         }
       ],
       "post": {
-        "summary": "Publier un brouillon complet (ADMIN)",
+        "summary": "Publier un brouillon complet (ADMIN ou organisateur affecté)",
         "security": [
           {
             "bearerAuth": []
@@ -720,7 +720,7 @@
         }
       ],
       "post": {
-        "summary": "Dépublier un événement (ADMIN)",
+        "summary": "Dépublier un événement (ADMIN ou organisateur affecté)",
         "security": [
           {
             "bearerAuth": []
@@ -793,6 +793,19 @@
         }
       }
     },
+    "/api/v1/admin/events/{id}/archive": {
+      "post": {
+        "summary": "Archiver un événement en conservant son historique",
+        "description": "L’administrateur ou l’organisateur affecté peut archiver un brouillon sans vente ou un événement fermé sans blocage temporaire.",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } }],
+        "responses": {
+          "200": { "description": "État ARCHIVED", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/AdminEvent" } } } },
+          "403": { "description": "Rôle de gestion requis" }, "404": { "description": "Événement hors périmètre ou inconnu" },
+          "409": { "description": "L’état ou les réservations empêchent l’archivage" }
+        }
+      }
+    },
     "/api/v1/admin/events/{id}/close": {
       "parameters": [
         {
@@ -806,7 +819,7 @@
         }
       ],
       "post": {
-        "summary": "Fermer définitivement un événement publié (ADMIN)",
+        "summary": "Fermer un événement publié (ADMIN ou organisateur affecté)",
         "security": [
           {
             "bearerAuth": []
@@ -1142,7 +1155,46 @@
         }
       }
     },
+    "/api/v1/support/health": {
+      "get": {
+        "summary": "Consulter la présence des services métier dans Eureka",
+        "security": [{ "bearerAuth": [] }],
+        "responses": { "200": { "description": "Présence par service avec des valeurs booléennes" }, "403": { "description": "Rôle SUPPORT ou ADMIN requis" } }
+      }
+    },
+    "/api/v1/support/bookings/{id}": {
+      "get": {
+        "summary": "Consulter le diagnostic minimal d’une réservation",
+        "security": [{ "bearerAuth": [] }],
+        "parameters": [{ "name": "id", "in": "path", "required": true, "schema": { "type": "integer", "format": "int64" } }],
+        "responses": { "200": { "description": "Référence, état, étape d’annulation et indicateur d’émission des billets" },
+          "403": { "description": "Rôle SUPPORT ou ADMIN requis" }, "404": { "description": "Réservation inconnue" } }
+      }
+    },
+    "/api/v1/me/profile/closure-request": {
+      "put": {
+        "summary": "Enregistrer une demande de fermeture idempotente",
+        "description": "La demande est rattachée au sujet du jeton. Son traitement conserve les éléments soumis aux règles de conservation.",
+        "security": [{ "bearerAuth": [] }],
+        "responses": {
+          "202": { "description": "Demande en attente de traitement", "content": { "application/json": { "schema": { "$ref": "#/components/schemas/CustomerProfile" } } } },
+          "403": { "description": "Rôle CUSTOMER requis" }, "404": { "description": "Profil non initialisé" }
+        }
+      }
+    },
     "/api/v1/me/profile": {
+      "patch": {
+        "summary": "Modifier les prénom et nom affichés sur son profil",
+        "security": [{ "bearerAuth": [] }],
+        "requestBody": { "required": true, "content": { "application/json": { "schema": {
+          "type": "object", "required": ["firstName", "lastName"], "properties": {
+            "firstName": { "type": "string", "minLength": 1, "maxLength": 80 },
+            "lastName": { "type": "string", "minLength": 1, "maxLength": 80 }
+          }
+        } } } },
+        "responses": { "200": { "description": "Profil mis à jour" }, "400": { "description": "Nom invalide" },
+          "403": { "description": "Rôle CUSTOMER requis" }, "404": { "description": "Profil non initialisé" } }
+      },
       "get": {
         "summary": "Consulter son profil",
         "security": [
@@ -1426,6 +1478,9 @@
             "nullable": true
           },
           "startsAtLocal": { "type": "string", "nullable": true, "example": "2027-01-03T19:00" },
+          "endsAtLocal": { "type": "string", "nullable": true, "example": "2027-01-03T21:00" },
+          "organizerName": { "type": "string", "nullable": true, "maxLength": 160 },
+          "attendanceNotes": { "type": "string", "nullable": true, "maxLength": 1600 },
           "venue": {
             "type": "string",
             "minLength": 1,
@@ -1615,6 +1670,9 @@
             "description": "Instant avec décalage, pour les clients existants. Envoyer soit startsAt soit startsAtLocal."
           },
           "startsAtLocal": { "type": "string", "example": "2027-01-03T19:00", "description": "Heure murale Africa/Casablanca, résolue par Event Service." },
+          "endsAtLocal": { "type": "string", "example": "2027-01-03T21:00", "description": "Heure locale de fin Africa/Casablanca, après le début. Une chaîne vide efface cette valeur." },
+          "organizerName": { "type": "string", "maxLength": 160, "description": "Nom public de l’organisateur. Une chaîne vide efface cette valeur." },
+          "attendanceNotes": { "type": "string", "maxLength": 1600, "description": "Consignes publiques. Une chaîne vide efface cette valeur." },
           "venue": {
             "type": "string",
             "minLength": 1,
@@ -1662,7 +1720,8 @@
             "enum": [
               "DRAFT",
               "PUBLISHED",
-              "CLOSED"
+              "CLOSED",
+              "ARCHIVED"
             ]
           }
         }
@@ -1932,6 +1991,11 @@
           },
           "emailVerified": {
             "type": "boolean"
+          },
+          "closureRequestedAt": {
+            "type": "string",
+            "format": "date-time",
+            "nullable": true
           },
           "createdAt": {
             "type": "string",

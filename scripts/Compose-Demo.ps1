@@ -38,20 +38,26 @@ function Initialize-DemoAccounts {
         $account = $fixture.users | Where-Object username -EQ $name
         if (!$account) { continue }
         $roleName = $account.realmRoles[0]
-        $role = Invoke-RestMethod "$realmUrl/roles?search=$roleName" -Headers $headers |
-            Where-Object name -CEQ $roleName | Select-Object -First 1
-        if (!$role) {
+        try {
+            $role = Invoke-RestMethod "$realmUrl/roles/$roleName" -Headers $headers
+        } catch {
+            if ([int]$_.Exception.Response.StatusCode -ne 404) { throw }
             $roleBody = ConvertTo-Json @{name=$roleName} -Compress
-            Invoke-RestMethod "$realmUrl/roles" -Method Post -Headers $headers -ContentType 'application/json' -Body $roleBody | Out-Null
+            try {
+                Invoke-RestMethod "$realmUrl/roles" -Method Post -Headers $headers -ContentType 'application/json' -Body $roleBody | Out-Null
+            } catch {
+                if ([int]$_.Exception.Response.StatusCode -ne 409) { throw }
+            }
             $role = Invoke-RestMethod "$realmUrl/roles/$roleName" -Headers $headers
         }
-        $users = @(Invoke-RestMethod "$realmUrl/users?username=$name&exact=true" -Headers $headers |
-            Where-Object username -CEQ $name)
+        $lookup = "$realmUrl/users?username=$name&exact=true"
+        $matches = Invoke-RestMethod $lookup -Headers $headers
+        $users = @($matches | Where-Object username -CEQ $name)
         if (!$users.Count) {
             $body = [Text.Encoding]::UTF8.GetBytes(($account | ConvertTo-Json -Depth 8 -Compress))
             Invoke-RestMethod "$realmUrl/users" -Method Post -Headers $headers -ContentType 'application/json; charset=utf-8' -Body $body | Out-Null
-            $users = @(Invoke-RestMethod "$realmUrl/users?username=$name&exact=true" -Headers $headers |
-                Where-Object username -CEQ $name)
+            $matches = Invoke-RestMethod $lookup -Headers $headers
+            $users = @($matches | Where-Object username -CEQ $name)
         }
         if ($users.Count -ne 1 -or $users[0].email -cne $account.email) {
             throw 'Un compte de recette a une identité inattendue.'
@@ -59,7 +65,8 @@ function Initialize-DemoAccounts {
         $mappings = "$realmUrl/users/$($users[0].id)/role-mappings/realm"
         $body = ConvertTo-Json -InputObject @(@{id=$role.id; name=$roleName}) -Compress
         Invoke-RestMethod $mappings -Method Post -Headers $headers -ContentType 'application/json' -Body $body | Out-Null
-        $defaults = Invoke-RestMethod $mappings -Headers $headers | Where-Object name -CEQ 'default-roles-ticketflow'
+        $currentRoles = Invoke-RestMethod $mappings -Headers $headers
+        $defaults = $currentRoles | Where-Object name -CEQ 'default-roles-ticketflow'
         if ($defaults) {
             $body = ConvertTo-Json -InputObject @(@{id=$defaults.id; name=$defaults.name}) -Compress
             Invoke-RestMethod $mappings -Method Delete -Headers $headers -ContentType 'application/json' -Body $body | Out-Null

@@ -17,6 +17,8 @@ import org.springframework.data.domain.Sort;
 import java.util.List;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.format.DateTimeParseException;
 import java.math.BigDecimal;
 
 @Service
@@ -65,6 +67,13 @@ public class EventService {
         return repository.findById(id).orElseThrow(() -> notFound(id));
     }
 
+    public Event getForManagement(Long id, ManagementScope scope) {
+        return scope.administrator() ? getForAdmin(id)
+                : repository.findByIdAndManagerSubject(id, scope.subject()).orElseThrow(() -> notFound(id));
+    }
+
+    public record ManagementScope(boolean administrator, String subject) {}
+
     @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public ReportInventory reportInventory(long id, boolean admin, String subject, Instant asOf) {
         var event = admin ? getForAdmin(id) :
@@ -82,8 +91,9 @@ public class EventService {
     public record ReportInventory(String eventName, InventoryService.Stock stock, String managerSubject) {}
 
     @Transactional
-    public Event createDraft(EventDetails details) {
+    public Event createDraft(EventDetails details, ManagementScope scope) {
         var event = new Event(details.name().trim());
+        if (!scope.administrator()) event.assignManager(scope.subject());
         applyDetails(event, details);
         repository.save(event);
         inventory.replaceTiers(event.getId(), details.tiers());
@@ -91,8 +101,8 @@ public class EventService {
     }
 
     @Transactional
-    public Event updateDraft(Long id, EventDetails details) {
-        Event event = repository.findForUpdate(id).orElseThrow(() -> notFound(id));
+    public Event updateDraft(Long id, EventDetails details, ManagementScope scope) {
+        Event event = lockManaged(id, scope);
         if (event.getStatus() != EventStatus.DRAFT) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Dépubliez cet événement avant de le modifier.");
         }
@@ -105,10 +115,23 @@ public class EventService {
     }
 
     @Transactional
-    public Event changeStatus(Long id, EventStatus status) {
-        Event event = repository.findForUpdate(id).orElseThrow(() -> notFound(id));
+    public Event changeStatus(Long id, EventStatus status, ManagementScope scope) {
+        Event event = lockManaged(id, scope);
         if (event.getStatus() == status) {
             return event;
+        }
+        if (status == EventStatus.ARCHIVED) {
+            var stock = inventory.summary(event, clock.instant());
+            if (event.getStatus() == EventStatus.PUBLISHED || stock.blocked() > 0
+                    || (event.getStatus() == EventStatus.DRAFT && stock.confirmed() > 0)) {
+                throw new ResponseStatusException(HttpStatus.CONFLICT,
+                        "Archivez un brouillon sans vente ou un événement fermé, après la fin des réservations temporaires.");
+            }
+            event.setStatus(status);
+            return event;
+        }
+        if (event.getStatus() == EventStatus.ARCHIVED) {
+            throw new ResponseStatusException(HttpStatus.CONFLICT, "Un événement archivé ne peut pas être réactivé.");
         }
         if (event.getStatus() == EventStatus.CLOSED || (status == EventStatus.CLOSED && event.getStatus() != EventStatus.PUBLISHED)) {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "La fermeture est définitive et s’applique aux événements publiés.");
@@ -117,6 +140,12 @@ public class EventService {
             throw new ResponseStatusException(HttpStatus.CONFLICT, "Renseignez toutes les informations avant de publier.");
         }
         event.setStatus(status);
+        return event;
+    }
+
+    private Event lockManaged(Long id, ManagementScope scope) {
+        var event = repository.findForUpdate(id).orElseThrow(() -> notFound(id));
+        if (!scope.administrator() && !scope.subject().equals(event.getManagerSubject())) throw notFound(id);
         return event;
     }
 
@@ -133,7 +162,22 @@ public class EventService {
         if (details.city() != null) {
             event.setCity(details.city().isBlank() ? null : details.city().strip());
         }
+        if (details.organizerName() != null) event.setOrganizerName(optionalText(details.organizerName()));
+        if (details.attendanceNotes() != null) event.setAttendanceNotes(optionalText(details.attendanceNotes()));
+        if (details.endsAtLocal() != null) {
+            try {
+                event.setEndsAt(details.endsAtLocal().isBlank() ? null
+                        : CatalogueTime.resolve(null, LocalDateTime.parse(details.endsAtLocal())));
+            } catch (DateTimeParseException invalid) {
+                throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "L’horaire de fin est invalide.");
+            }
+        }
+        if (event.getEndsAt() != null && !event.getEndsAt().isAfter(event.getStartsAt())) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "L’horaire de fin doit suivre le début.");
+        }
     }
+
+    private static String optionalText(String text) { return text.isBlank() ? null : text.strip(); }
 
     public EventResponse response(Event event) {
         var now = clock.instant();

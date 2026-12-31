@@ -18,7 +18,9 @@ class RequestAudit implements WebFilter {
     private static final Logger AUDIT = LoggerFactory.getLogger(RequestAudit.class);
     private static final String HEADER = "X-Request-Id";
     private static final Pattern PRIVILEGED = Pattern.compile(
-            "/api/(?:v1/admin/events|customers|(?:v1/)?events)(?:/[0-9]{1,19})?(?:/(?:summary|manager|publish|unpublish|close))?");
+            "/api/(?:v1/admin/events|customers)(?:/[0-9]{1,19})?(?:/(?:summary|manager|publish|unpublish|close|archive))?"
+            + "|/api/v1/(?:support/(?:health|bookings/[0-9]{1,19})|me/profile/closure-request)");
+    private static final Pattern CREATED_EVENT = Pattern.compile("/api/v1/admin/events/[0-9]{1,19}");
 
     @Override
     public Mono<Void> filter(ServerWebExchange exchange, WebFilterChain chain) {
@@ -29,8 +31,7 @@ class RequestAudit implements WebFilter {
         exchange.getResponse().getHeaders().set(HEADER, id);
         boolean legacyEventWrite = (path.equals("/api/events") || path.equals("/api/v1/events"))
                 && request.getMethod() == org.springframework.http.HttpMethod.POST;
-        if (!PRIVILEGED.matcher(path).matches()
-                || (!legacyEventWrite && (path.startsWith("/api/events") || path.startsWith("/api/v1/events")))) {
+        if (!PRIVILEGED.matcher(path).matches() && !legacyEventWrite) {
             return chain.filter(downstream);
         }
         return exchange.getPrincipal().ofType(JwtAuthenticationToken.class)
@@ -40,8 +41,11 @@ class RequestAudit implements WebFilter {
                     String actor = subject.matches("[A-Za-z0-9_:-]{1,255}") ? subject : "authenticated";
                     exchange.getResponse().beforeCommit(() -> {
                         var status = exchange.getResponse().getStatusCode();
-                        AUDIT.info("privileged requestId={} actor={} method={} resource={} status={}",
-                                id, actor, request.getMethod().name(), path, status == null ? 200 : status.value());
+                        var location = exchange.getResponse().getHeaders().getLocation();
+                        String target = location != null && CREATED_EVENT.matcher(location.getPath()).matches()
+                                ? location.getPath() : path;
+                        AUDIT.info("privileged requestId={} actor={} method={} resource={} status={} target={}",
+                                id, actor, request.getMethod().name(), path, status == null ? 200 : status.value(), target);
                         return Mono.empty();
                     });
                     return chain.filter(downstream);

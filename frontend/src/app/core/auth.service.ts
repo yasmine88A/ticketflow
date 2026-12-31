@@ -15,6 +15,8 @@ export class AuthService {
   readonly isAdmin = signal(false);
   private readonly isEventManager = signal(false);
   readonly canManageEvents = computed(() => this.isAdmin() || this.isEventManager());
+  private readonly hasSupportRole = signal(false);
+  readonly canSupport = computed(() => this.isAdmin() || this.hasSupportRole());
   readonly isCustomer = signal(false);
   readonly name = signal('');
   readonly error = signal('');
@@ -26,6 +28,7 @@ export class AuthService {
       this.subject.set('');
       this.isAdmin.set(false);
       this.isEventManager.set(false);
+      this.hasSupportRole.set(false);
       this.isCustomer.set(false);
       this.name.set('');
     };
@@ -51,6 +54,7 @@ export class AuthService {
     this.subject.set(this.keycloak.subject ?? '');
     this.isAdmin.set(this.connected() && this.keycloak.hasRealmRole('ADMIN'));
     this.isEventManager.set(this.connected() && this.keycloak.hasRealmRole('EVENT_MANAGER'));
+    this.hasSupportRole.set(this.connected() && this.keycloak.hasRealmRole('SUPPORT'));
     this.isCustomer.set(this.connected() && this.keycloak.hasRealmRole('CUSTOMER'));
     this.name.set(this.keycloak.tokenParsed?.['given_name'] ?? this.keycloak.tokenParsed?.['preferred_username'] ?? '');
     this.error.set('');
@@ -98,13 +102,13 @@ export const authGuard: CanActivateFn = (_route, state) => {
   return auth.connected() || inject(Router).createUrlTree(['/connexion'], { queryParams: { retour: state.url } });
 };
 
-export const adminGuard: CanActivateFn = (_route, state) => {
+export const customerGuard: CanActivateFn = (_route, state) => {
   const auth = inject(AuthService);
   const router = inject(Router);
   if (!auth.connected()) {
     return router.createUrlTree(['/connexion'], { queryParams: { retour: state.url } });
   }
-  return auth.isAdmin() || router.createUrlTree(['/acces-refuse']);
+  return auth.isCustomer() || router.createUrlTree(['/acces-refuse']);
 };
 
 export const managementGuard: CanActivateFn = (_route, state) => {
@@ -114,6 +118,13 @@ export const managementGuard: CanActivateFn = (_route, state) => {
     return router.createUrlTree(['/connexion'], { queryParams: { retour: state.url } });
   }
   return auth.canManageEvents() || router.createUrlTree(['/acces-refuse']);
+};
+
+export const supportGuard: CanActivateFn = (_route, state) => {
+  const auth = inject(AuthService);
+  const router = inject(Router);
+  if (!auth.connected()) return router.createUrlTree(['/connexion'], { queryParams: { retour: state.url } });
+  return auth.canSupport() || router.createUrlTree(['/acces-refuse']);
 };
 
 export const authInterceptor: HttpInterceptorFn = (request, next) => {

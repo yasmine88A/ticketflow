@@ -32,6 +32,8 @@ import { ApiService, TierDetails, errorMessage } from '../core/api.service';
             <div class="admin-field">
               <label for="event-start">Date et heure locales (Maroc)</label>
               <input id="event-start" type="datetime-local" formControlName="startsAt" required>
+              <label for="event-end">Fin prévue (heure du Maroc)</label>
+              <input id="event-end" type="datetime-local" formControlName="endsAtLocal">
             </div>
             <div class="admin-field">
               <label for="event-venue">Lieu</label>
@@ -42,6 +44,12 @@ import { ApiService, TierDetails, errorMessage } from '../core/api.service';
             <div class="admin-field admin-field-wide">
               <label for="event-category">Catégorie</label>
               <input id="event-category" formControlName="category" required maxlength="100">
+            </div>
+            <div class="admin-field admin-field-wide">
+              <label for="event-organizer">Nom public de l’organisateur</label>
+              <input id="event-organizer" formControlName="organizerName" maxlength="160">
+              <label for="event-notes">Modalités et consignes d’accès</label>
+              <textarea id="event-notes" formControlName="attendanceNotes" maxlength="1600" rows="3"></textarea>
             </div>
             <div class="admin-field">
               <label for="event-capacity">Capacité de l’événement</label>
@@ -106,8 +114,11 @@ export class AdminEventFormComponent {
     name: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(255)] }),
     description: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(4000)] }),
     startsAt: new FormControl('', { nonNullable: true, validators: Validators.required }),
+    endsAtLocal: new FormControl('', { nonNullable: true }),
     venue: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(255)] }),
     city: new FormControl('', { nonNullable: true, validators: Validators.maxLength(100) }),
+    organizerName: new FormControl('', { nonNullable: true, validators: Validators.maxLength(160) }),
+    attendanceNotes: new FormControl('', { nonNullable: true, validators: Validators.maxLength(1600) }),
     category: new FormControl('', { nonNullable: true, validators: [Validators.required, Validators.maxLength(100)] }),
     capacity: new FormControl<number | null>(null, [Validators.required, Validators.min(1), Validators.max(2147483647)]),
     tiers: new FormArray([this.createTier()])
@@ -131,8 +142,11 @@ export class AdminEventFormComponent {
           name: event.name,
           description: event.description ?? '',
           startsAt: event.startsAtLocal?.slice(0, 16) ?? '',
+          endsAtLocal: event.endsAtLocal?.slice(0, 16) ?? '',
           venue: event.venue ?? '',
           city: event.city ?? '',
+          organizerName: event.organizerName ?? '',
+          attendanceNotes: event.attendanceNotes ?? '',
           category: event.category ?? '',
           capacity: event.capacity
         });

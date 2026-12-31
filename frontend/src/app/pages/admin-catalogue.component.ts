@@ -12,9 +12,7 @@ import { AuthService } from '../core/auth.service';
     <section class="container page admin-page">
       <div class="section-heading admin-heading">
         <h1>{{ auth.isAdmin() ? 'Administration du catalogue' : 'Gestion des événements' }}<span class="red">.</span></h1>
-        @if (auth.isAdmin()) {
-          <a class="button" routerLink="/administration/nouveau">Nouvel événement <span aria-hidden="true">↗</span></a>
-        }
+        <a class="button" routerLink="/administration/nouveau">Nouvel événement <span aria-hidden="true">↗</span></a>
       </div>
       @if (notice()) { <p class="notice notice-success" role="status">{{ notice() }}</p> }
       @if (error()) { <p class="notice notice-error" role="alert">{{ error() }}</p> }
@@ -33,7 +31,7 @@ import { AuthService } from '../core/auth.service';
             <li class="catalogue-admin-row">
               <div class="admin-event-summary">
                 <span class="event-status" [class.event-status-published]="item.status === 'PUBLISHED'">
-                  {{ item.status === 'PUBLISHED' ? 'Publié' : item.status === 'CLOSED' ? 'Fermé' : 'Brouillon' }}
+                  {{ labels[item.status] }}
                 </span>
                 <h2>{{ item.event.name }}</h2>
                 @if (item.event.startsAt || item.event.venue) {
@@ -46,13 +44,16 @@ import { AuthService } from '../core/auth.service';
               </div>
               <div class="admin-row-actions">
                 <a class="button button-small button-outline" [routerLink]="['/administration', item.event.id, 'synthese']">Voir la synthèse</a>
-                @if (auth.isAdmin() && item.status === 'DRAFT') {
+                @if (item.status === 'DRAFT') {
                   <a class="button button-small button-outline" [routerLink]="['/administration', item.event.id]">Modifier</a>
                   <button class="button button-small" [disabled]="busy()" (click)="changePublication(item, 'publish')">Publier</button>
-                } @else if (auth.isAdmin() && item.status === 'PUBLISHED') {
+                } @else if (item.status === 'PUBLISHED') {
                   <a class="button button-small button-outline" [routerLink]="['/evenements', item.event.id]">Voir la fiche</a>
                   <button class="button button-small button-outline" [disabled]="busy()" (click)="askToChange(item, 'unpublish', $event)">Dépublier</button>
                   <button class="button button-small button-outline" [disabled]="busy()" (click)="askToChange(item, 'close', $event)">Fermer</button>
+                }
+                @if (item.status === 'DRAFT' || item.status === 'CLOSED') {
+                  <button class="button button-small button-outline" [disabled]="busy()" (click)="askToChange(item, 'archive', $event)">Archiver</button>
                 }
               </div>
             </li>
@@ -67,11 +68,11 @@ import { AuthService } from '../core/auth.service';
       }
       <dialog #confirmation class="confirmation-dialog" aria-labelledby="unpublish-title" (close)="restoreFocus()">
         <div class="dialog-content">
-          <h2 id="unpublish-title">{{ pendingAction() === 'close' ? 'Fermer définitivement cet événement ?' : 'Dépublier cet événement ?' }}</h2>
+          <h2 id="unpublish-title">{{ headings[pendingAction()] }}</h2>
           <p><strong>{{ pending()?.event?.name }}</strong> disparaîtra du catalogue. Les réservations enregistrées resteront dans l’espace de leurs propriétaires.</p>
           <div class="dialog-actions">
             <button class="button button-outline" (click)="confirmation.close()" autofocus>Annuler</button>
-            <button class="button" (click)="confirmChange()">{{ pendingAction() === 'close' ? 'Confirmer la fermeture' : 'Confirmer la dépublication' }}</button>
+            <button class="button" (click)="confirmChange()">{{ confirmations[pendingAction()] }}</button>
           </div>
         </div>
       </dialog>
@@ -94,7 +95,11 @@ export class AdminCatalogueComponent {
   readonly error = signal('');
   readonly notice = signal('');
   readonly pending = signal<AdminEvent | null>(null);
-  readonly pendingAction = signal<'unpublish' | 'close'>('unpublish');
+  readonly pendingAction = signal<'unpublish' | 'close' | 'archive'>('unpublish');
+  readonly labels = { DRAFT: 'Brouillon', PUBLISHED: 'Publié', CLOSED: 'Fermé', ARCHIVED: 'Archivé' };
+  readonly headings = { unpublish: 'Dépublier cet événement ?', close: 'Fermer définitivement cet événement ?', archive: 'Archiver cet événement ?' };
+  readonly confirmations = { unpublish: 'Confirmer la dépublication', close: 'Confirmer la fermeture', archive: 'Confirmer l’archivage' };
+  private readonly notices = { publish: 'Événement publié.', unpublish: 'Événement dépublié.', close: 'Événement fermé.', archive: 'Événement archivé.' };
 
   constructor() {
     this.load();
@@ -120,7 +125,7 @@ export class AdminCatalogueComponent {
     });
   }
 
-  askToChange(item: AdminEvent, action: 'unpublish' | 'close', event: MouseEvent): void {
+  askToChange(item: AdminEvent, action: 'unpublish' | 'close' | 'archive', event: MouseEvent): void {
     this.opener = event.currentTarget as HTMLButtonElement;
     this.pending.set(item);
     this.pendingAction.set(action);
@@ -139,7 +144,7 @@ export class AdminCatalogueComponent {
     if (item) this.changePublication(item, this.pendingAction());
   }
 
-  changePublication(item: AdminEvent, action: 'publish' | 'unpublish' | 'close'): void {
+  changePublication(item: AdminEvent, action: 'publish' | 'unpublish' | 'close' | 'archive'): void {
     if (this.busy()) return;
     this.busy.set(true);
     this.error.set('');
@@ -150,7 +155,7 @@ export class AdminCatalogueComponent {
     ).subscribe({
       next: updated => {
         this.items.update(items => items.map(value => value.event.id === updated.event.id ? updated : value));
-        this.notice.set(action === 'publish' ? 'Événement publié.' : action === 'close' ? 'Événement fermé.' : 'Événement dépublié.');
+        this.notice.set(this.notices[action]);
       },
       error: error => this.error.set(errorMessage(error))
     });

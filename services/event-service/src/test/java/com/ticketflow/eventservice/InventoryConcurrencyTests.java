@@ -72,7 +72,7 @@ class InventoryConcurrencyTests {
         var until = START.plusSeconds(10);
         var operation = UUID.randomUUID();
         assertThat(inventory.hold(operation, new HoldRequest(event, tier, 1, until)).outcome()).isEqualTo(Outcome.HELD);
-        events.changeStatus(event, EventStatus.DRAFT);
+        events.changeStatus(event, EventStatus.DRAFT, administrator());
         var first = UUID.randomUUID();
         var second = UUID.randomUUID();
         var gate = new CountDownLatch(1);
@@ -88,7 +88,7 @@ class InventoryConcurrencyTests {
                     .isEqualTo(a.confirmedAt() != null ? a : b);
         }
         assertThat(inventory.activeQuantity(event, until)).isEqualTo(1);
-        events.changeStatus(event, EventStatus.PUBLISHED);
+        events.changeStatus(event, EventStatus.PUBLISHED, administrator());
         assertThat(events.response(events.get(event)).tiers().getFirst().available()).isZero();
         assertThat(inventory.hold(UUID.randomUUID(), new HoldRequest(event, tier, 1, until.plusSeconds(30))).outcome())
                 .isEqualTo(Outcome.SOLD_OUT);
@@ -103,14 +103,14 @@ class InventoryConcurrencyTests {
                 .isEqualTo(Outcome.ORDER_LIMIT);
         var held = inventory.hold(operation, request);
         assertThat(held.totalMad()).isEqualByComparingTo("25.00");
-        events.changeStatus(event, EventStatus.DRAFT);
+        events.changeStatus(event, EventStatus.DRAFT, administrator());
         assertThat(inventory.hold(UUID.randomUUID(), request).outcome()).isEqualTo(Outcome.NOT_FOUND);
-        assertThatThrownBy(() -> events.updateDraft(event, details(1))).isInstanceOf(ResponseStatusException.class);
-        events.changeStatus(event, EventStatus.PUBLISHED);
-        events.changeStatus(event, EventStatus.CLOSED);
+        assertThatThrownBy(() -> events.updateDraft(event, details(1), administrator())).isInstanceOf(ResponseStatusException.class);
+        events.changeStatus(event, EventStatus.PUBLISHED, administrator());
+        events.changeStatus(event, EventStatus.CLOSED, administrator());
         assertThat(inventory.activeQuantity(event, START)).isEqualTo(2);
         assertThat(inventory.hold(operation, request)).isEqualTo(held);
-        assertThatThrownBy(() -> events.changeStatus(event, EventStatus.PUBLISHED)).isInstanceOf(ResponseStatusException.class);
+        assertThatThrownBy(() -> events.changeStatus(event, EventStatus.PUBLISHED, administrator())).isInstanceOf(ResponseStatusException.class);
     }
 
     @Test void salesStopAtEventStartAndHoldCannotOutliveIt() {
@@ -171,8 +171,12 @@ class InventoryConcurrencyTests {
     }
 
     private long create(int capacity) {
-        var event = events.createDraft(details(capacity));
-        return events.changeStatus(event.getId(), EventStatus.PUBLISHED).getId();
+        var event = events.createDraft(details(capacity), administrator());
+        return events.changeStatus(event.getId(), EventStatus.PUBLISHED, administrator()).getId();
+    }
+
+    private EventService.ManagementScope administrator() {
+        return new EventService.ManagementScope(true, "inventory-test");
     }
 
     private EventDetails details(int capacity) {

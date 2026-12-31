@@ -1,5 +1,8 @@
 package com.ticketflow.customerservice.controllers;
 
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.Size;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
@@ -37,16 +40,42 @@ public class MyProfileController {
 
     @GetMapping
     public Profile get(@AuthenticationPrincipal Jwt jwt) {
-        var created = find(subject(jwt)).orElseThrow(() ->
+        var profile = find(subject(jwt)).orElseThrow(() ->
                 new ResponseStatusException(HttpStatus.NOT_FOUND, "Profil introuvable."));
-        return new Profile(jwt.getClaimAsString("given_name"), jwt.getClaimAsString("family_name"),
+        return new Profile(profile.firstName() == null ? jwt.getClaimAsString("given_name") : profile.firstName(),
+                profile.lastName() == null ? jwt.getClaimAsString("family_name") : profile.lastName(),
                 jwt.getClaimAsString("email"), Boolean.TRUE.equals(jwt.getClaimAsBoolean("email_verified")),
-                created.toInstant());
+                profile.createdAt().toInstant(), profile.closureRequestedAt() == null ? null : profile.closureRequestedAt().toInstant());
     }
 
-    private Optional<OffsetDateTime> find(String subject) {
-        return sql.sql("select created_at from customer_profiles where owner_subject = :subject")
-                .param("subject", subject).query((rs, row) -> rs.getObject(1, OffsetDateTime.class)).optional();
+    @PatchMapping
+    public Profile update(@AuthenticationPrincipal Jwt jwt, @Valid @RequestBody DisplayName details) {
+        if (sql.sql("""
+                update customer_profiles set display_first_name = :first, display_last_name = :last
+                where owner_subject = :subject
+                """).param("first", details.firstName().strip()).param("last", details.lastName().strip())
+                .param("subject", subject(jwt)).update() == 0) {
+            throw new ResponseStatusException(HttpStatus.NOT_FOUND, "Profil introuvable.");
+        }
+        return get(jwt);
+    }
+
+    @PutMapping("/closure-request")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    public Profile requestClosure(@AuthenticationPrincipal Jwt jwt) {
+        sql.sql("""
+                update customer_profiles set closure_requested_at = :now
+                where owner_subject = :subject and closure_requested_at is null
+                """).param("now", OffsetDateTime.now(ZoneOffset.UTC)).param("subject", subject(jwt)).update();
+        return get(jwt);
+    }
+
+    private Optional<StoredProfile> find(String subject) {
+        return sql.sql("""
+                select created_at, display_first_name, display_last_name, closure_requested_at
+                from customer_profiles where owner_subject = :subject
+                """).param("subject", subject).query((rs, row) -> new StoredProfile(rs.getObject(1, OffsetDateTime.class),
+                        rs.getString(2), rs.getString(3), rs.getObject(4, OffsetDateTime.class))).optional();
     }
 
     private static String subject(Jwt jwt) {
@@ -57,5 +86,8 @@ public class MyProfileController {
         return subject;
     }
 
-    public record Profile(String firstName, String lastName, String email, boolean emailVerified, Instant createdAt) {}
+    private record StoredProfile(OffsetDateTime createdAt, String firstName, String lastName, OffsetDateTime closureRequestedAt) {}
+    public record DisplayName(@NotBlank @Size(max = 80) String firstName, @NotBlank @Size(max = 80) String lastName) {}
+    public record Profile(String firstName, String lastName, String email, boolean emailVerified, Instant createdAt,
+                          Instant closureRequestedAt) {}
 }

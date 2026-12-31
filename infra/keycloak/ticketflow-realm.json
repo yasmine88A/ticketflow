@@ -35,7 +35,11 @@
       },
       {
         "name": "EVENT_MANAGER",
-        "description": "Consulter les synthèses des événements affectés"
+        "description": "Créer ses brouillons et gérer ses événements affectés"
+      },
+      {
+        "name": "SUPPORT",
+        "description": "Diagnostic opérationnel sans accès aux données personnelles"
       }
     ]
   },
@@ -89,6 +93,26 @@
     }
   ],
   "users": [
+    {
+      "username": "organisateur-demo",
+      "firstName": "Organisateur",
+      "lastName": "Démo",
+      "email": "organisateur@example.test",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "OrganisateurDemo-2026!", "temporary": false }],
+      "realmRoles": ["EVENT_MANAGER"]
+    },
+    {
+      "username": "support-demo",
+      "firstName": "Support",
+      "lastName": "Démo",
+      "email": "support@example.test",
+      "enabled": true,
+      "emailVerified": true,
+      "credentials": [{ "type": "password", "value": "SupportDemo-2026!", "temporary": false }],
+      "realmRoles": ["SUPPORT"]
+    },
     {
       "username": "alice",
       "firstName": "Alice",
