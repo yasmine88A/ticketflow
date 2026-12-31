@@ -1,6 +1,6 @@
 # TicketFlow — démonstration locale
 
-Cette branche part du TP5 (e57523b). Elle relie le catalogue, l’administration, les réservations temporaires et le paiement simulé à la consultation de billets dans Angular.
+Cette branche part du TP5 (e57523b). Elle relie le catalogue, l’administration, les réservations temporaires et le paiement simulé à la consultation de billets dans Angular. La recette du rendu ajoute Kafka, les notifications et les deux assistants avec des fournisseurs de démonstration.
 
 ## Ce qui est livré
 
@@ -16,10 +16,42 @@ Cette branche part du TP5 (e57523b). Elle relie le catalogue, l’administration
 - Les [réservations temporaires](RESERVATIONS-TEMPORAIRES.md) affichent les catégories, les places disponibles, le total serveur et l’échéance de maintien. Voir aussi la [matrice de conformité](CONFORMITE.md).
 - Les profils de démonstration activent le [paiement simulé et les billets](PAIEMENT-BILLETS.md). Chaque service a sa propre base et la confirmation convertit le blocage en places vendues.
 - L’inscription passe par Keycloak. **Mes réservations** permet d’annuler ses propres réservations sous la politique locale ci-dessous.
-- La démo FR-014 ajoute **Notifications** et le suivi des confirmations simulées. Utiliser [la recette Kafka et notifications](KAFKA-BOOKING.md) pour démarrer avec `-Notifications`.
-- La démo FR-015 ouvre **Assistant** aux visiteurs pour la recherche et les fiches publiques. Utiliser [la recette de l’assistant public](ASSISTANT-PUBLIC.md) pour démarrer avec `-Assistant`.
+- La démo FR-014 ajoute **Notifications**, les confirmations, les rappels et les alertes simulés. [Recette Kafka et notifications](KAFKA-BOOKING.md)
+- Après connexion, le bouton robot rouge ouvre l’assistant flottant pour la recherche et les fiches du catalogue public. [Recette de l’assistant public](ASSISTANT-PUBLIC.md)
+- **Mes réservations → Lier Telegram** permet de tester une liaison et de lire ses réservations avec un webhook local simulé. [Recette Telegram](TELEGRAM.md)
 
 Le catalogue affiche les informations de l’événement, son tarif de départ et la disponibilité. Les événements historiques gardent leur visibilité et leur identifiant. Une fiche historique sans tarifs configurés reste visible avec réservation indisponible.
+
+## Démarrer la recette complète du rendu
+
+Ouvrir Docker Desktop et attendre le moteur Linux. Si une ancienne pile Java répond déjà sur `localhost:4200`, l’arrêter avec `.\scripts\Stop-Demo.ps1 -KeepKeycloak`. Les commandes suivantes utilisent un projet Kafka distinct sur `29093` et un dossier H2 propre à la recette. Le realm Keycloak local est conservé.
+
+~~~powershell
+Set-Location -LiteralPath 'C:\Users\user\IdeaProjects\ticketflow'
+$env:TICKETFLOW_KAFKA_HOST_PORT = '29093'
+$env:TICKETFLOW_KAFKA_BOOTSTRAP_SERVERS = 'localhost:29093'
+docker compose -p ticketflow-suite-kafka -f infra/compose.kafka.yml up -d --wait
+foreach ($topic in 'ticketflow.booking.confirmed.v1', 'ticketflow.booking.confirmed.v1.DLT') {
+    docker compose -p ticketflow-suite-kafka -f infra/compose.kafka.yml exec -T kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic $topic --partitions 3 --replication-factor 1
+}
+.\scripts\Start-Demo.ps1 -SeedDemo -Notifications -TelegramDemo -DataDirectory '.local-data/rendu'
+.\scripts\Test-DemoReadiness.ps1 -Assistant -Notifications -KafkaProject ticketflow-suite-kafka
+& "$env:LOCALAPPDATA\BraveSoftware\Brave-Browser\Application\brave.exe" 'http://localhost:4200'
+~~~
+
+Si les JAR correspondent déjà au code courant, ajouter `-SkipBuild`. `-TelegramDemo` lance aussi l’assistant et MCP. Pour faire la présentation avec Ollama, appliquer les deux variables du [guide FR-015](ASSISTANT-PUBLIC.md) avant le démarrage. Sans configuration de modèle, l’assistant utilise les règles locales. Le fournisseur cloud nécessite ses propres paramètres et une validation distincte.
+
+1. **Admin** crée et publie un atelier futur à Casablanca de deux places Standard à 60 MAD. Il ouvre **Voir la synthèse** pour montrer les deux places disponibles.
+2. **Alice** active la confirmation dans **Notifications**, réserve une place depuis **Les événements**, puis clique sur **Simuler une réussite**. Elle consulte son billet et sa confirmation simulée. Si l’atelier débute dans les prochaines 24 h et que les rappels sont activés, le rappel peut aussi apparaître.
+3. **Alice** utilise le robot rouge pour chercher l’atelier et ouvrir sa fiche. Dans **Mes réservations → Lier Telegram**, elle peut générer le code et démontrer la lecture via le [script du webhook local](TELEGRAM.md).
+4. **Alice** annule la réservation. Le billet devient invalide et le remboursement est simulé. Dans la synthèse, **Admin** retrouve deux places disponibles, 60 MAD de ventes brutes, 60 MAD remboursés et 0 MAD net.
+
+~~~powershell
+.\scripts\Stop-Demo.ps1 -KeepKeycloak
+docker compose -p ticketflow-suite-kafka -f infra/compose.kafka.yml stop kafka
+~~~
+
+Le lanceur conserve les bases, les volumes et les comptes. Les captures et journaux restent locaux.
 
 ## Démarrer sur Windows
 
@@ -33,7 +65,7 @@ docker info --format '{{.OSType}}'
 .\scripts\Start-Demo.ps1 -SkipBuild -SeedDemo
 ~~~
 
-`-SkipBuild` réutilise les JAR présents dans `target`. Sur le poste préparé, ils incluent Payment, Ticket et la correction H2 2.5.250. Si un JAR manque, si les services ont changé ou si la pile tourne avec d’anciens exécutables, arrêter la pile si nécessaire puis reconstruire avec la commande suivante. Le script installe aussi les dépendances Angular si `frontend/node_modules` est absent.
+`-SkipBuild` réutilise les JAR présents dans `target`. Pour appliquer la mise à jour H2 2.6.260, reconstruire une première fois sans cette option. Si la démo utilise des données existantes, faire un arrêt complet puis conserver une copie du dossier de données avant le premier lancement avec la nouvelle version. Le script installe aussi les dépendances Angular si `frontend/node_modules` est absent.
 
 ~~~powershell
 .\scripts\Start-Demo.ps1 -SeedDemo

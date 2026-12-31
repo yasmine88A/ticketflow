@@ -1,5 +1,25 @@
 # Résultats de validation TicketFlow
 
+## FR-011 et FR-012 · Reprise après arrêt forcé · 31 décembre 2026
+
+Le test isolé utilise deux copies indépendantes du même fichier H2 de recette. Avec Ticket Service sous H2 2.5.250, la requête d’émission confirme deux billets. Après l’arrêt forcé, aucun des deux ne reste sur disque. Avec H2 2.6.260, les deux billets survivent au premier arrêt. Le rejeu conserve les mêmes codes et les deux invalidations restent enregistrées après le deuxième arrêt. Le correctif H2 porte sur la perte d’écritures validées après la réouverture d’une base ayant subi un arrêt brutal. [Incident H2 #4446](https://github.com/h2database/h2database/issues/4446) · [Notes de version H2 2.6.260](https://github.com/h2database/h2database/releases/tag/version-2.6.260)
+
+Les copies des sept bases H2 de recette s’ouvrent avec 2.6.260 en lecture seule. Les fichiers originaux ne sont pas ouverts par la nouvelle version pendant ce contrôle. Les billets déjà absents des anciens essais restent des données de recette perdues. La sauvegarde du dossier de données avant un premier lancement avec les nouveaux JAR est décrite dans le [guide Windows](DEMONSTRATION.md).
+
+Le scénario intégral FR-012 dans Brave reproduit d’abord la perte avec H2 2.5.250. Il passe ensuite avec Ticket Service sous H2 2.6.260 sur une copie de cette base de recette. Alice retrouve les deux mêmes codes invalidés après le redémarrage, avec un remboursement simulé de **120 MAD** et **deux places disponibles** pour la réservation nº 4. Le rejeu conserve ces résultats. Le scénario vérifie aussi l’annulation d’une réservation temporaire et HTTP 404 pour Bob et catalogue-admin quand ils tentent d’annuler celle d’Alice. Les **64 tests Maven** réussissent avec H2 2.6.260, ainsi que la vérification TypeScript de la recette Playwright.
+
+La pile de recette est arrêtée après les vérifications. Les JAR ont été reconstruits et les sept modules qui utilisent H2 embarquent `h2-2.6.260.jar`.
+
+## Recette du rendu · 30 décembre 2026
+
+- `mvn.cmd -B -ntp -o test` réussit sur l’ensemble du dépôt avec **64 tests, 0 échec, 0 erreur**. Les quatre services reconstruits pour la recette sont Gateway, Event, Booking et Assistant. `npm.cmd run build` et la vérification TypeScript des tests Playwright avec la résolution `bundler` réussissent.
+- `Test-DemoReadiness.ps1 -Assistant -Notifications -KafkaProject ticketflow-suite-kafka` confirme **16 contrôles disponibles**, dont le catalogue via Gateway et MCP, et les deux topics Kafka.
+- Brave vérifie le catalogue public, la fiche et le mobile. Sur 15 événements de recette, les filtres gardent 13 publications, excluent le brouillon et l’événement de Rabat. Ils affichent 12 résultats sur la première page puis un sur la seconde. La création administrative renvoie un identifiant de requête généré par la Gateway qui se retrouve dans le journal d’audit.
+- Brave vérifie aussi l’administration, l’inscription Keycloak et FR‑023. La synthèse vérifie les compteurs avant réservation, après blocage et après paiement. Après annulation, elle affiche deux places disponibles, 60 MAD bruts, 60 MAD remboursés et 0 MAD net. Le gestionnaire reçoit un refus hors de son périmètre. Le rejeu renforcé sur l’événement nº 168 et la réservation nº 44 retrouve exactement le même billet, passé de `ACTIVE` à `INVALIDATED`.
+- Pour FR‑015, la première question renvoie les événements nº 8, 7 et 6 (`RULES`). Le suivi conserve les critères et Ollama (`LLM`) ne renvoie que le nº 8 à 80 DH, affiché à 19:00 dans la carte et la fiche. Les variantes, la navigation et la déconnexion sont vérifiées. Les identifiants du fournisseur cloud sont absents.
+- La reprise de l’outbox Kafka est également rejouée. Après l’arrêt du broker Docker isolé, la réservation nº 40 est confirmée avec paiement réussi. Après redémarrage, `BookingConfirmed` apparaît sur `ticketflow.booking.confirmed.v1`.
+- La recette d’annulation sans paiement et le refus d’annuler pour Bob sont observés dans le scénario FR‑012. Après un arrêt volontairement brutal de Ticket Service sur la base H2 de recette, le remboursement et la restitution terminent, mais les deux billets de test émis avant l’arrêt ne figurent plus dans l’API. Ce contrôle a échoué de nouveau avec la synchronisation H2 explicite, puis avec les écritures synchrones. La copie en lecture seule confirme l’absence des lignes d’émission pour les réservations de test concernées. Les réglages expérimentaux ont été retirés. La recette d’arrêt brutal reste ouverte et distincte du parcours normal d’invalidation validé dans Brave. [Modes de persistance H2](https://h2database.github.io/html/advanced.html#durability_problems)
+
 ## FR-016 à FR-019 · Assistant personnel Telegram
 
 Le 30 décembre 2026, `FR019 Telegram` réussit dans Brave sans fenêtre avec de vraies sessions Keycloak Alice et Bob. Le webhook a été appelé sur la Gateway locale avec des mises à jour de démo. Le code généré dans Angular relie Alice et ne fonctionne qu’une fois. Alice retrouve sa réservation nº 33, Bob reçoit la même réponse que pour une référence inexistante. Demander d’annuler laisse la réservation temporaire. La révocation rend les lectures privées indisponibles pour cet identifiant de chat.
@@ -130,7 +150,9 @@ Le [contrat d’inventaire et de réservation](RESERVATIONS-TEMPORAIRES.md) pré
 
 Le test navigateur laisse un brouillon dépublié et sa réservation de démonstration dans la base locale.
 
-## Validation initiale du parcours de réservation
+## Historique · Validation initiale du parcours de réservation
+
+Les résultats et limites ci-dessous décrivent la version initiale issue des premiers TP. La conformité de la branche du rendu figure dans les sections précédentes.
 
 ## Build Angular
 

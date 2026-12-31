@@ -149,8 +149,8 @@
     },
     "/api/v1/events/search": {
       "get": {
-        "summary": "Appliquer des filtres au catalogue publié avant de limiter les résultats",
-        "description": "Les dates inclusives et le seuil horaire sont évalués dans le fuseau Africa/Casablanca. Une date manquante ou un autre champ manquant sur une publication compatible est signalé.",
+        "summary": "Filtrer le catalogue publié avant le tri et la pagination",
+        "description": "Les résultats sont triés par création décroissante. Les dates inclusives et le seuil horaire sont évalués dans le fuseau Africa/Casablanca. Un champ manquant sur une publication compatible est signalé.",
         "parameters": [
           { "name": "q", "in": "query", "schema": { "type": "string", "maxLength": 100 } },
           { "name": "city", "in": "query", "schema": { "type": "string", "maxLength": 100 } },
@@ -159,6 +159,7 @@
           { "name": "to", "in": "query", "schema": { "type": "string", "format": "date" } },
           { "name": "priceBelowMad", "in": "query", "schema": { "type": "number", "minimum": 0, "maximum": 99999999.99 } },
           { "name": "startsAfter", "in": "query", "schema": { "type": "string", "example": "18:00" } },
+          { "name": "page", "in": "query", "schema": { "type": "integer", "default": 0, "minimum": 0, "maximum": 10000 } },
           { "name": "size", "in": "query", "schema": { "type": "integer", "default": 6, "minimum": 1, "maximum": 20 } }
         ],
         "responses": {

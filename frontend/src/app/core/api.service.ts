@@ -36,6 +36,8 @@ export interface EventItem {
   tiers: TicketOffer[];
   availability: 'AVAILABLE' | 'SOLD_OUT' | 'UNAVAILABLE';
 }
+export interface CatalogueFilters { q: string; city: string; category: string; from: string; to: string; priceBelowMad: string; }
+export interface CataloguePage { events: EventItem[]; hasMore: boolean; unverifiedCriteria: string[]; }
 export interface AdminEvent {
   event: EventItem;
   status: 'DRAFT' | 'PUBLISHED' | 'CLOSED';
@@ -162,6 +164,10 @@ export class ApiService {
   private readonly http = inject(HttpClient);
   private readonly adminPath = '/api/v1/admin/events';
   events(q = '', page = 0) { return this.http.get<EventItem[]>('/api/v1/events', { params: { q, page, size: 12 } }); }
+  filterEvents(filters: CatalogueFilters, page: number) {
+    const criteria = Object.fromEntries(Object.entries(filters).filter(([, value]) => value !== ''));
+    return this.http.get<CataloguePage>('/api/v1/events/search', { params: { ...criteria, page, size: 12 } });
+  }
   event(id: number) { return this.http.get<EventItem>('/api/v1/events/' + id); }
   assistantTurn(message: string, conversationId: string | null) {
     return this.http.post<AssistantTurn>('/api/v1/assistant/search', { message, conversationId });

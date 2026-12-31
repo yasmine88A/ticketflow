@@ -1,12 +1,15 @@
 ﻿[CmdletBinding()]
 param(
     [Parameter(Mandatory)][ValidateSet('Stop','Start')][string]$Action,
+    [string]$DataDirectory,
     [string]$JavaHome = $env:JAVA_HOME
 )
 $ErrorActionPreference = 'Stop'
 $projectRoot = Split-Path $PSScriptRoot -Parent
 $runDir = Join-Path $projectRoot '.local-run'
-$dataDir = Join-Path $projectRoot '.local-data'
+$dataDir = if ($DataDirectory) {
+    $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($DataDirectory)
+} else { Join-Path $projectRoot '.local-data' }
 $jar = Join-Path $projectRoot 'services\ticket-service\target\ticket-service-0.0.1-SNAPSHOT.jar'
 $pidFile = Join-Path $runDir 'ticket-service.pid'
 if ($Action -eq 'Stop') {

@@ -59,6 +59,50 @@ test('catalogue public, recherche, détail, mise en page mobile et erreurs', asy
   expect(consoleErrors).toEqual([]);
 });
 
+test('catalogue filtres paginés, brouillon exclu et audit corrélé', async ({ page, request, browser }) => {
+  test.setTimeout(150000);
+  const admin = await demoSession(browser, 'catalogue-admin', '/administration', '/api/v1/admin/events');
+  const prefix = `Filtre rendu ${Date.now()}`;
+  const day = new Date(Date.now() + 2 * 86400000).toISOString().slice(0, 10);
+  let auditId = '';
+  try {
+    for (let index = 1; index <= 15; index++) {
+      const create = await request.post(gateway + '/api/v1/admin/events', {
+        headers: { ...admin.headers, 'X-Request-Id': 'forged' },
+        data: { name: `${prefix} ${index}`, description: 'Recette des filtres du catalogue.',
+          startsAtLocal: day + 'T19:00', city: index === 14 ? 'Rabat' : 'Casablanca', venue: 'Salle de recette',
+          category: 'Atelier', capacity: 2, tiers: [{ label: 'Standard', unitPriceMad: 60, capacity: 2, maxPerOrder: 2 }] }
+      });
+      expect(create.status(), await create.text()).toBe(201);
+      auditId = create.headers()['x-request-id'];
+      expect(auditId).toMatch(/^[0-9a-f-]{36}$/);
+      const event = (await create.json()).event;
+      if (index !== 15) expect((await request.post(`${gateway}/api/v1/admin/events/${event.id}/publish`,
+        { headers: admin.headers })).status()).toBe(200);
+    }
+    await page.goto('/evenements');
+    await page.getByText('Filtres', { exact: true }).click();
+    await page.getByRole('searchbox').fill(prefix);
+    await page.getByLabel('Ville', { exact: true }).fill('Casablanca');
+    await page.getByLabel('Catégorie', { exact: true }).fill('Atelier');
+    await page.getByLabel('Du', { exact: true }).fill(day);
+    await page.getByLabel('Au', { exact: true }).fill(day);
+    await page.getByLabel('Prix inférieur à (MAD)').fill('100');
+    await page.getByRole('button', { name: /Rechercher/ }).click();
+    const cards = page.locator('.event-card');
+    await expect(cards).toHaveCount(12);
+    await expect(cards.first().getByRole('heading')).toHaveText(`${prefix} 13`);
+    await page.getByRole('button', { name: /Suivant/ }).click();
+    await expect(cards).toHaveCount(1);
+    await expect(cards.first().getByRole('heading')).toHaveText(`${prefix} 1`);
+    await expect(page.getByRole('button', { name: /Suivant/ })).toBeDisabled();
+    await expect(page.getByLabel('Ville', { exact: true })).toHaveValue('Casablanca');
+    const log = path.resolve(__dirname, '../../.local-run/gateway.log');
+    await expect.poll(() => readFileSync(log, 'utf8').split('\n').find(line => line.includes(auditId)))
+      .toContain('method=POST resource=/api/v1/admin/events status=201');
+  } finally { await admin.context.close(); }
+});
+
 test('connexion PKCE, confirmation, réservation, isolation Alice/Bob et déconnexion', async ({ page, request, browser }) => {
   const event = await createReservableEvent(request, browser);
   await page.goto('/evenements?q=' + encodeURIComponent(event.name));
@@ -720,8 +764,10 @@ test('FR014-notifications respecte les préférences, les doublons et une panne 
 function ticketProcess(action: 'Start' | 'Stop') {
   const log = openSync(path.resolve(__dirname, '../../.local-run/ticket-' + action.toLowerCase() + '-check.log'), 'w');
   try {
+    const data = process.env['TICKETFLOW_E2E_DATA_DIR'];
     execFileSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass',
-      '-File', path.resolve(__dirname, '../../scripts/Set-DemoTicketService.ps1'), '-Action', action], {
+      '-File', path.resolve(__dirname, '../../scripts/Set-DemoTicketService.ps1'), '-Action', action,
+      ...(data ? ['-DataDirectory', data] : [])], {
       timeout: 100000, stdio: ['ignore', log, log]
     });
   } finally { closeSync(log); }
@@ -1099,6 +1145,7 @@ test('FR-012 annulation non payée et payée, isolation, reprise et restitution'
     await expect(alice.page.getByText(/Billet invalidé/)).toHaveCount(2);
     expect(await alice.page.locator('.ticket-code').allTextContents()).toEqual(original);
     expect(await available()).toBe(2);
+    console.log(`FR-012 réservation ${paid.id} : mêmes deux billets invalidés après reprise, remboursement de 120 MAD et deux places disponibles.`);
   } finally {
     await bob.context.close();
     await alice.context.close();
@@ -1199,6 +1246,14 @@ test('FR-023 synthèse de la vente puis du remboursement et périmètre gestionn
     });
     await alice.page.getByRole('button', { name: 'Simuler une réussite' }).click();
     await expect(alice.page.getByText('Paiement simulé réussi', { exact: true })).toBeVisible();
+    const ticketPath = `${gateway}/api/v1/me/tickets?bookingId=${booking.id}`;
+    const ownTickets = async () => {
+      const response = await request.get(ticketPath, { headers: alice.headers });
+      expect(response.status()).toBe(200);
+      return response.json();
+    };
+    await expect.poll(ownTickets).toEqual([expect.objectContaining({ status: 'ACTIVE' })]);
+    const issued = await ownTickets() as { code: string }[];
     await expect.poll(read).toMatchObject({
       inventory: { available: 1, blocked: 0, confirmed: 1 },
       reservationsByStatus: { CONFIRMED: 1 }, grossMad: 60, refundedMad: 0, netMad: 60
@@ -1218,6 +1273,10 @@ test('FR-023 synthèse de la vente puis du remboursement et périmètre gestionn
     });
     expect(final.reservationsByStatus).toEqual({ CANCELLED: 1 });
     expect(Number.isFinite(Date.parse(final.calculatedAt))).toBe(true);
+    expect(await ownTickets()).toEqual([expect.objectContaining({ code: issued[0].code, status: 'INVALIDATED' })]);
+    await cancelled.row.getByRole('link', { name: 'Voir les billets' }).click();
+    await expect(alice.page.getByText(/Billet invalidé/)).toHaveCount(1);
+    await expect(alice.page.locator('.ticket-code')).toHaveText(issued[0].code);
 
     await manager.page.reload();
     await expect(manager.page.getByRole('link', { name: 'Voir la synthèse' })).toHaveCount(1);

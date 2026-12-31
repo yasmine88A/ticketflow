@@ -45,8 +45,9 @@ public class EventController {
             @RequestParam(required = false) String category, @RequestParam(required = false) String city,
             @RequestParam(required = false) LocalDate from, @RequestParam(required = false) LocalDate to,
             @RequestParam(required = false) BigDecimal priceBelowMad, @RequestParam(required = false) LocalTime startsAfter,
+            @RequestParam(defaultValue = "0") int page,
             @RequestParam(defaultValue = "6") int size) {
-        return filtered.search(q, category, city, from, to, priceBelowMad, startsAfter, size);
+        return filtered.search(q, category, city, from, to, priceBelowMad, startsAfter, page, size);
     }
 
     @PostMapping

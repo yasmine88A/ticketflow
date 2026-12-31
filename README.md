@@ -1,8 +1,8 @@
 # TicketFlow
 
-## Première version Angular et Keycloak
+## Démonstration du rendu
 
-La branche projet-ticketflow-ui poursuit le TP5 avec un catalogue public, une administration des événements, des [réservations temporaires](docs/RESERVATIONS-TEMPORAIRES.md) et le [parcours de paiement simulé et de billets](docs/PAIEMENT-BILLETS.md). Le [guide Windows](docs/DEMONSTRATION.md) décrit le lancement. La [matrice de conformité](docs/CONFORMITE.md) et les [résultats de validation](docs/VALIDATION.md) indiquent l’avancement et les contrôles effectués.
+La branche `feature/suite-ticketflow` réunit le catalogue public, la réservation avec inventaire, le paiement simulé, les billets, l’annulation et les synthèses de gestion. Elle inclut les [notifications Kafka](docs/KAFKA-BOOKING.md), le [chat du catalogue via MCP](docs/ASSISTANT-PUBLIC.md) et la [recette locale de Telegram](docs/TELEGRAM.md). Les [commandes Windows](docs/DEMONSTRATION.md#démarrer-la-recette-complète-du-rendu), la [matrice de conformité](docs/CONFORMITE.md) et les [résultats de validation](docs/VALIDATION.md) décrivent l’environnement testé et les dépendances externes à qualifier.
 
 **A hands-on reference project for learning Spring Cloud and microservices, built around a real-world ticket booking platform.**
 
@@ -23,21 +23,48 @@ bookings, unreliable payment providers, and asynchronous notifications.
 - **Event-driven architecture**: asynchronous messaging with Apache Kafka
 - **Distributed transactions**: Saga pattern, Outbox pattern, idempotency
 - **Containerization**: Docker and Docker Compose
-- **AI integration** *(later)*: natural-language search and RAG assistant with Spring AI
+- **Assistant**: natural-language catalogue search, private MCP tools and a read-only Telegram channel
 
 ## Architecture
 
 | Module | Role | Key technology | Status |
 |---|---|---|---|
-| `customer-service` | Customer profiles (CRUD) | Spring Web, JPA | Done |
-| `api-gateway` | Single entry point, routing, rate limiting | Spring Cloud Gateway | Planned |
-| `discovery-server` | Service registry | Eureka | Planned |
-| `event-service` | Events and seats catalog | Spring Web, JPA | Planned |
-| `config-server` | Centralized configuration | Spring Cloud Config | Planned |
-| `booking-service` | Booking and seat locking | OpenFeign, Resilience4J | Planned |
-| `payment-service` | Simulated payment provider (random failures) | Resilience4J | Planned |
-| `notification-service` | Confirmation emails/SMS | Kafka consumer | Planned |
-| `ai-assistant-service` | Natural-language search, recommendations | Spring AI | Later |
+| `customer-service` | Profile bound to the verified subject | Spring Web, JDBC and Keycloak | Local |
+| `gateway` | Explicit routing, JWT validation and audit correlation | Spring Cloud Gateway | Local |
+| `discovery-server` | Service registry | Eureka | Local |
+| `event-service` | Catalogue, inventory and event summaries | Spring Web, JPA | Local |
+| `config-server` | Centralized configuration | Spring Cloud Config | Local |
+| `booking-service` | Booking lifecycle, seat allocation and confirmation outbox | OpenFeign, Resilience4j and Kafka | Local |
+| `payment-service` | Simulated payments and refunds | Spring Web and Flyway | Demo |
+| `ticket-service` | Ticket issuance and invalidation | Spring Web and Flyway | Local |
+| `notification-service` | Confirmations, reminders and alerts | Kafka, JDBC and Flyway | Demo |
+| `mcp-tool-server` | Private tools for the public catalogue | MCP Java SDK | Local |
+| `assistant-service` | Catalogue chat and Telegram linking and queries | Chat Completions, MCP and Flyway | Demo |
+
+```mermaid
+flowchart LR
+  Brave --> Gateway
+  Brave --> Keycloak
+  Telegram --> Gateway
+  Gateway --> Event
+  Gateway --> Customer
+  Gateway --> Booking
+  Gateway --> Payment
+  Gateway --> Ticket
+  Gateway --> Notification
+  Gateway --> Assistant
+  Booking --> Event
+  Booking --> Ticket
+  Booking --> Kafka
+  Kafka --> Notification
+  Notification --> Booking
+  Notification --> Event
+  Assistant --> MCP
+  MCP --> Event
+  Assistant --> Booking
+```
+
+The Windows launcher runs Java services with separate H2 databases under `.local-data`. Docker Compose runs Kafka and Keycloak with separate volumes. Config Server provides the local configuration and Eureka registers the business services.
 
 ## Roadmap
 
@@ -63,8 +90,8 @@ To follow a lesson, check out its tag: `git checkout step-01-customer-service`.
 
 ## Tech stack
 
-Java 21 · Spring Boot 4 · Spring Cloud 2025.1 · Resilience4J · Apache Kafka ·
-PostgreSQL · Docker / Docker Compose · Spring AI (later)
+Java 21 · Spring Boot 4 · Spring Cloud 2025.1 · Resilience4j · Apache Kafka ·
+Angular · Keycloak · H2 locally · Docker Compose · MCP
 
 ## Repository structure
 

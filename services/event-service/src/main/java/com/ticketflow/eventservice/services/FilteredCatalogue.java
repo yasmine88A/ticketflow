@@ -34,9 +34,9 @@ public class FilteredCatalogue {
 
     @Transactional(readOnly = true)
     public Result search(String q, String category, String city, LocalDate from, LocalDate to,
-                         BigDecimal priceBelowMad, LocalTime startsAfter, int size) {
+                         BigDecimal priceBelowMad, LocalTime startsAfter, int pageIndex, int size) {
         if (q.length() > 100 || (city != null && city.length() > 100) || (category != null && category.length() > 100)
-                || size < 1 || size > 20 || (from == null) != (to == null)
+                || pageIndex < 0 || pageIndex > 10000 || size < 1 || size > 20 || (from == null) != (to == null)
                 || (from != null && (to.isBefore(from) || ChronoUnit.DAYS.between(from, to) > 31))
                 || (startsAfter != null && from == null)
                 || (priceBelowMad != null && (priceBelowMad.signum() < 0 || priceBelowMad.scale() > 2
@@ -68,7 +68,7 @@ public class FilteredCatalogue {
             compatible = compatible.and(filter.matches().or(filter.missing()));
         }
 
-        var page = repository.findAll(matches, PageRequest.of(0, size, Sort.by("id").descending()));
+        var page = repository.findAll(matches, PageRequest.of(pageIndex, size, Sort.by("id").descending()));
         List<String> unverified = new ArrayList<>();
         for (Filter filter : filters) {
             if (repository.exists(compatible.and(filter.missing()))) unverified.add(filter.key());
