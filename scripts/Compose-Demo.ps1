@@ -3,6 +3,7 @@ param(
     [ValidateSet('Start','Stop','Status','Migrations','SeedAccounts','Backup')][string]$Action = 'Start',
     [switch]$SkipBuild,
     [switch]$MailTest,
+    [switch]$VerifyEmail,
     [switch]$TelegramTls,
     [ValidateRange(1024,65535)][int]$WebPort = 14200,
     [ValidateRange(1024,65535)][int]$IdentityPort = 18180
@@ -18,6 +19,7 @@ $env:TF_IDENTITY_PORT = [string]$IdentityPort
 $compose = @('compose','--env-file',$credentials,'-f','infra/compose.rendu.yml')
 if ($MailTest) { $compose += @('-f','infra/compose.mail-test.yml') }
 if ($TelegramTls) { $compose += @('-f','infra/compose.telegram-tls.yml') }
+if ($VerifyEmail -and !$MailTest) { throw 'La verification des adresses de recette requiert -MailTest.' }
 
 function Invoke-Compose {
     & docker @compose @args
@@ -34,6 +36,32 @@ function Initialize-DemoAccounts {
         } -TimeoutSec 15
     $headers = @{ Authorization = "Bearer $($login.access_token)" }
     $fixture = Get-Content 'infra/keycloak/ticketflow-realm.json' -Raw | ConvertFrom-Json
+    if ($Action -eq 'Start' -or $VerifyEmail) {
+        $settings = Invoke-RestMethod $realmUrl -Headers $headers
+        $changes = @{}
+        foreach ($option in 'adminEventsEnabled','adminEventsDetailsEnabled','internationalizationEnabled','defaultLocale') {
+            if ($settings.$option -cne $fixture.$option) { $changes[$option] = $fixture.$option }
+        }
+        if (@($settings.supportedLocales | Where-Object { $_ -in @('fr','en') }).Count -ne 2) {
+            $changes.supportedLocales = @($settings.supportedLocales | Where-Object { $_ }) + @('fr','en') | Sort-Object -Unique
+        }
+        if ($VerifyEmail) {
+            if ($settings.smtpServer.host -and $settings.smtpServer.host -ne 'mailpit') {
+                throw 'Le realm de recette a deja une configuration SMTP distincte de Mailpit.'
+            }
+            if (!$settings.verifyEmail -or $settings.smtpServer.host -ne 'mailpit') {
+                $changes.verifyEmail = $true
+                $changes.smtpServer = @{host='mailpit'; port='1025'; from='identite@example.test'; fromDisplayName='TicketFlow'; auth='false'; starttls='false'}
+            }
+        } elseif ($settings.smtpServer.host -eq 'mailpit') {
+            $changes.verifyEmail = $false
+            $changes.smtpServer = @{}
+        }
+        if ($changes.Count) {
+            Invoke-RestMethod $realmUrl -Method Put -Headers $headers -ContentType 'application/json' `
+                -Body (ConvertTo-Json $changes -Depth 5 -Compress) | Out-Null
+        }
+    }
     foreach ($name in 'organisateur-demo','support-demo') {
         $account = $fixture.users | Where-Object username -EQ $name
         if (!$account) { continue }

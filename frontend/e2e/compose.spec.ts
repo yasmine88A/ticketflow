@@ -200,6 +200,55 @@ test('Compose rôles · profil, organisateur, support et audit corrélé', async
   }
 });
 
+test('Compose identité · inscription et adresse vérifiée via Mailpit', async ({ page, request }) => {
+  const mailbox = process.env.TICKETFLOW_TEST_MAILBOX;
+  test.skip(!app || !mailbox || !process.env.TICKETFLOW_TEST_VERIFY_EMAIL, 'Démarrez avec -MailTest -VerifyEmail.');
+  test.setTimeout(140000);
+  const account = 'recette-adresse-' + Date.now();
+  const email = account + '@example.test';
+  const password = 'Recette-' + randomUUID();
+  await page.goto(`${app}/connexion?retour=%2Fmon-profil`);
+  await page.getByRole('button', { name: 'Créer un compte' }).click();
+  await expect(page).toHaveURL(url => url.origin === identity);
+  await page.locator('#firstName').fill('Compte');
+  await page.locator('#lastName').fill('Recette');
+  await page.locator('#email').fill(email);
+  await page.locator('#username').fill(account);
+  await page.locator('#password').fill(password);
+  await page.locator('#password-confirm').fill(password);
+  await page.locator('form#kc-register-form input[type=submit]').click();
+
+  let messageId: string | undefined;
+  await expect.poll(async () => {
+    const response = await request.get(`${mailbox}/api/v1/messages`);
+    expect(response.status()).toBe(200);
+    const result = await response.json() as { messages: { ID: string; To: { Address: string }[] }[] };
+    messageId = result.messages.find(message => message.To.some(to => to.Address === email))?.ID;
+    return Boolean(messageId);
+  }, { timeout: 35000 }).toBe(true);
+  const received = await request.get(`${mailbox}/api/v1/message/${messageId}`);
+  expect(received.status()).toBe(200);
+  const mail = await received.json() as { Text: string; HTML: string };
+  const link = mail.HTML.match(/href="([^"]+\/login-actions\/action-token\?[^"]+)"/)?.[1]?.replaceAll('&amp;', '&')
+    ?? mail.Text.match(/https?:\/\/[^\s<>]+\/login-actions\/action-token\?[^\s<>]+/)?.[0];
+  if (!link || new URL(link).origin !== identity) throw new Error('Lien local de vérification absent.');
+  await page.goto(link);
+  const continueLink = page.locator('#kc-info-message a').filter({ hasText: /cliquer|cliquez|click|continuer|continue/i });
+  if (await continueLink.isVisible()) await continueLink.click();
+  if (new URL(page.url()).origin === identity) {
+    await page.goto(`${app}/connexion?retour=%2Fmon-profil`);
+    await page.getByRole('button', { name: 'Se connecter avec Keycloak' }).click();
+    if (await page.locator('#kc-login').isVisible()) {
+      await page.locator('#username').fill(account);
+      await page.locator('#password').fill(password);
+      await page.locator('#kc-login').click();
+    }
+  }
+  await expect(page.getByText(/Adresse vérifiée$/)).toBeVisible();
+  await expect(page.getByRole('navigation').getByRole('link', { name: 'Administration' })).toHaveCount(0);
+  console.log('Keycloak · lien local Mailpit utilisé, profil client et adresse vérifiée.');
+});
+
 test('Compose SMTP · confirmation reçue dans Mailpit sans doublon au rejeu', async ({ browser, request }) => {
   const mailbox = process.env.TICKETFLOW_TEST_MAILBOX;
   test.skip(!app || !mailbox, 'Activez le profil Mailpit local.');
