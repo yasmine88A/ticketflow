@@ -4,7 +4,34 @@
 
 Dans le projet isolé `ticketflow-rendu`, les sept historiques Flyway sont présents sur PostgreSQL 16 et toutes les migrations relevées réussissent. Le rôle `booking` ne peut pas se connecter à la base `ticket`. Le projet conserve séparément le Keycloak et la base de données historique de l’installation Windows.
 
-La recette Brave de l’événement nº 6 et de la réservation nº 2 confirme un paiement simulé à 60 MAD, l’émission d’un billet et son invalidation avec le même code après annulation. La synthèse affiche deux places disponibles, 60 MAD bruts, 60 MAD remboursés et un net de 0 MAD. Le test accepte la réponse HTTP 202 lorsque la réservation est encore en rapprochement, puis attend le blocage durable. Les premières tentatives ont permis de corriger les contrôles de santé, l’adresse de Config Server et la conservation de l’origine HTTP au travers du proxy web.
+La recette initiale a passé sur l’événement nº 6 et la réservation nº 2. La recette finale reproduit le résultat sur l’événement nº 7 et la réservation nº 3. Le paiement simulé de 60 MAD émet un billet unique, invalidé avec le même code lors de l’annulation. Bob ne peut pas consulter ce billet. La synthèse affiche deux places disponibles, 60 MAD bruts, 60 MAD remboursés et un net de 0 MAD. Le test accepte HTTP 202 au rapprochement puis attend le blocage durable.
+
+Les 23 migrations Flyway ont réussi dans les sept bases métier. `Compose-Demo.ps1 -Action Backup` a produit huit sauvegardes, Keycloak compris. Les huit ont été restaurées avec `pg_restore --exit-on-error` dans un autre conteneur PostgreSQL 16, sans accès réseau et avec les sauvegardes montées en lecture seule.
+
+## Recette Compose finale
+
+| Vérification | Résultat observé |
+|---|---|
+| PostgreSQL, paiement, billets et remboursement dans Brave | Réussie sur la réservation nº 3. |
+| Rôles, profil et audit dans Brave | Réussie. L’organisateur gère et archive son événement nº 9 et reçoit HTTP 404 pour modifier, publier ou consulter la synthèse de l’événement nº 8, hors périmètre. L’affectation de gestionnaire, le diagnostic support et les opérations client sont refusés aux rôles non autorisés. Le support voit l’état de la réservation nº 4 sans données personnelles. L’édition du profil et la demande de fermeture sont isolées et idempotentes. Le journal associe le sujet vérifié et l’identifiant de réponse HTTP 201 à l’événement nº 9. |
+| SMTP vers Mailpit | Réussie. Une confirmation reçue pour la réservation nº 5 sur une adresse `example.test`, état `DELIVERED` et une tentative. Le rejeu du paiement ne livre pas un second e-mail. Aucun e-mail externe envoyé. |
+| Telegram HTTPS local | Réussie. Un certificat local explicite vérifie l’authenticité de l’entrée HTTPS. Le mauvais secret reçoit HTTP 401. Le rejeu est ignoré. Alice consulte la réservation nº 6 et Bob reçoit « Réservation introuvable dans votre compte. ». |
+| Effacement du contexte assistant | Réussi. La Gateway répond HTTP 204 à l’effacement, puis le suivi avec l’ancienne référence demande la recherche de départ. |
+| Connecteur Chat Completions | Deux tests Maven passent avec un serveur HTTP de test. Ils vérifient le modèle, l’utilisation d’une clé synthétique, le repli et le rejet d’un envoi de clé cloud à l’Ollama HTTP de Docker. Aucun appel authentifié chez un fournisseur externe. |
+
+Les cinq scénarios Compose dans Brave ont passé en 2 min 30 s. Les suites Maven ont totalisé **66 tests réussis**. Au premier passage le test de détail organisateur attendait encore HTTP 403 pour un événement affecté. Après mise à jour de l’assertion, le réacteur repris depuis Event enchaîne les modules restants sans échec. Le build Angular et la vérification TypeScript des fichiers de recette ont réussi.
+
+Le fournisseur IA cloud, la réception et la réponse via le bot Telegram public ainsi que le relais SMTP réel restent à vérifier avec la configuration décrite dans le [README](../README.md#fournisseurs-externes).
+
+## Compléments de conformité
+
+- **Assistant personnel.** Trois tests Brave passent sur le webhook local et les deux points d’entrée MCP. Alice retrouve la réservation nº 7, Bob est refusé et une demande d’annulation reste sans effet. Le jeton MCP public reçoit HTTP 401 sur le point d’entrée personnel, qui refuse les arguments d’identité et n’annonce que ses deux lectures.
+- **Identité.** Avec `-MailTest -VerifyEmail`, un nouveau compte synthétique reçoit un lien Keycloak dans Mailpit. Brave ouvre le lien, affiche l’adresse vérifiée dans **Mon profil** et contrôle que le compte n’a pas d’accès administratif. La console du realm isolé a journalisé deux opérations sur les rôles avec acteur et heure. Les représentations JSON envoyées à l’API d’administration sont exclues de cette journalisation. [Guide Keycloak](https://www.keycloak.org/docs/26.4.7/server_admin/)
+- **Localisation.** Le projet Angular extrait 225 libellés en XLIFF. Le build Angular et le contrôle des types de la recette réussissent.
+- **Recette PostgreSQL finale.** Les 26 migrations s’appliquent dans sept bases métier et la restauration des huit sauvegardes, Keycloak compris, réussit dans un conteneur séparé hors réseau. Le parcours normal sur la réservation nº 8 et l’arrêt brutal de Ticket sur la réservation nº 9 donnent le même résultat. Le billet garde son code après invalidation, le remboursement unique est de 60 MAD et deux places redeviennent disponibles. Les consignes de l’événement restent visibles depuis **Mes réservations**.
+- **Alertes après arrêt.** Pour la réservation nº 12, Notification était arrêté pendant une dépublication puis une republication, elle-même rejouée. Le redémarrage rejoue les deux changements dans l’application, sans doublon et sans modifier l’état confirmé de la réservation. Sur la réservation nº 11, Mailpit reçoit un seul e-mail de confirmation après rejeu du paiement.
+- **Tests serveur.** `mvn.cmd -B -ntp test` termine avec 67 tests réussis. L’agent Mockito est déclaré dans le projet afin de permettre l’exécution sans attachement dynamique de test. Le test de la limitation distingue les quotas et vérifie leur remise à zéro. Les contrôles Support dans Brave vérifient le diagnostic et la disponibilité de dépendances.
+- **Bilan navigateur.** Neuf scénarios sont passés dans le premier lancement de la recette finale. Le test clavier a révélé un chargement tardif du contenu et un retour à l’accueil à l’activation du lien « Aller au contenu ». Après correction du lien et recompilation Angular, le rejeu ciblé valide le focus et le maintien sur le catalogue à 390 px. Les dix scénarios ont ainsi été validés.
 
 ## FR-011 et FR-012 · Reprise après arrêt forcé · 31 décembre 2026
 

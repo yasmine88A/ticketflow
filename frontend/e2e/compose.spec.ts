@@ -182,6 +182,8 @@ test('Compose rôles · profil, organisateur, support et audit corrélé', async
     await support.page.getByLabel('Référence de réservation').fill(String(id));
     await support.page.getByRole('button', { name: 'Consulter l’état' }).click();
     await expect(support.page.getByText('Places bloquées temporairement')).toBeVisible();
+    await support.page.getByRole('button', { name: 'Actualiser les services' }).click();
+    await expect(support.page.getByText('discovery-server · Disponible', { exact: true })).toBeVisible();
     await support.page.screenshot({ path: info.outputPath('support-postgresql.png'), fullPage: true });
 
     const initialProfile = await (await request.get(profile, { headers: alice.headers })).json();

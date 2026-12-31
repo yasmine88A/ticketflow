@@ -2,6 +2,8 @@
 
 Cette branche part du TP5 (e57523b). Elle relie le catalogue, l’administration, les réservations temporaires et le paiement simulé à la consultation de billets dans Angular. La recette du rendu ajoute Kafka, les notifications et les deux assistants avec des fournisseurs de démonstration.
 
+Le [README de rendu](../README.md) décrit le démarrage complet avec Compose et PostgreSQL sur des volumes isolés. Le présent guide conserve les commandes Windows avec H2.
+
 ## Ce qui est livré
 
 - Accueil, catalogue public avec recherche et pagination, fiche événement, connexion et déconnexion, confirmation explicite, espace « Mes réservations ».
@@ -261,7 +263,7 @@ L’API d’annulation agit uniquement sur les réservations du compte. La déci
 - Le paiement et le remboursement sont simulés. La vérification d’e-mail, la fermeture de compte et les rappels d’un prestataire réel restent à réaliser.
 - Après déconnexion, un ancien JWT copié peut rester valide jusqu’à son expiration courte de 5 minutes. Le navigateur supprime ses jetons et termine la session Keycloak ; la révocation immédiate côté API demanderait un mécanisme supplémentaire.
 - Pas de limitation de débit ni d’audit complet de production. Les diagnostics Gateway ne sont pas exposés publiquement.
-- Keycloak et le broker Kafka dédié utilisent chacun Docker Compose. Les services Java et Angular tournent sur Windows. FR-014 couvre la confirmation simulée, les rappels et changements importants restent à intégrer.
+- Keycloak et le broker Kafka dédié utilisent chacun Docker Compose. Les services Java et Angular tournent sur Windows. Avec les notifications activées, la recette couvre les confirmations, rappels et alertes de changement en mode simulé.
 
 Références : [Keycloak JS](https://www.keycloak.org/securing-apps/javascript-adapter), [import/export du realm](https://www.keycloak.org/server/importExport), [compatibilité Angular](https://angular.dev/reference/versions), [JWT Spring Security](https://docs.spring.io/spring-security/reference/servlet/oauth2/resource-server/jwt.html).
 
