@@ -18,10 +18,23 @@ import org.springframework.test.web.servlet.MockMvc;
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@org.springframework.security.test.context.support.WithMockUser(roles = "ADMIN")
 class CustomerControllerTest {
 
     @Autowired
     MockMvc mockMvc;
+
+    @Test
+    @org.springframework.security.test.context.support.WithAnonymousUser
+    void refusesAnonymousCustomerAccess() throws Exception {
+        mockMvc.perform(get("/api/customers")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    @org.springframework.security.test.context.support.WithMockUser(roles = "CUSTOMER")
+    void refusesCustomerAdministration() throws Exception {
+        mockMvc.perform(get("/api/customers")).andExpect(status().isForbidden());
+    }
 
     private static String body(String email) {
         return """

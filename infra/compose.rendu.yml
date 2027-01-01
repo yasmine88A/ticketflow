@@ -1,0 +1,329 @@
+name: ticketflow-rendu
+
+x-jar-mount: &jar-mount ../.local-run/compose-rendu/build/jars:/app:ro
+
+x-java: &java
+  image: ticketflow-rendu-java:local
+  volumes: [*jar-mount]
+  labels:
+    org.ticketflow.artifacts: ${TF_ARTIFACT_REVISION:-local}
+  environment:
+    JAVA_TOOL_OPTIONS: -Xms32m -Xmx192m -XX:ActiveProcessorCount=2
+  healthcheck:
+    test: ["CMD-SHELL", "exec bash -ec 'exec 3<>/dev/tcp/127.0.0.1/$$TF_HEALTH_PORT; printf \"GET %s HTTP/1.0\\r\\n\\r\\n\" \"$${TF_HEALTH_PATH:-/actuator/health}\" >&3; read -r version status rest <&3; test \"$$status\" = 200'"]
+    interval: 5s
+    timeout: 4s
+    start_period: 360s
+    retries: 26
+  restart: on-failure:3
+
+x-service-env: &service-env
+  JAVA_TOOL_OPTIONS: -Xms32m -Xmx192m -XX:ActiveProcessorCount=2
+  TICKETFLOW_CONFIG_URL: http://config-server:8888
+  TICKETFLOW_EUREKA_URL: http://discovery-server:8761/eureka/
+  TICKETFLOW_OIDC_ISSUER: http://localhost:${TF_IDENTITY_PORT:-18180}/realms/ticketflow
+  TICKETFLOW_OIDC_JWKS: http://keycloak:8080/realms/ticketflow/protocol/openid-connect/certs
+  SERVER_ADDRESS: 0.0.0.0
+
+x-service-depends: &service-depends
+  config-server:
+    condition: service_healthy
+  discovery-server:
+    condition: service_healthy
+  postgres:
+    condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16
+    environment:
+      POSTGRES_PASSWORD: ${TF_PG_ROOT:?Lancer scripts/Compose-Demo.ps1}
+      TF_PG_IDENTITY: ${TF_PG_IDENTITY:?Lancer scripts/Compose-Demo.ps1}
+      TF_PG_CUSTOMER: ${TF_PG_CUSTOMER:?Lancer scripts/Compose-Demo.ps1}
+      TF_PG_EVENT: ${TF_PG_EVENT:?Lancer scripts/Compose-Demo.ps1}
+      TF_PG_BOOKING: ${TF_PG_BOOKING:?Lancer scripts/Compose-Demo.ps1}
+      TF_PG_PAYMENT: ${TF_PG_PAYMENT:?Lancer scripts/Compose-Demo.ps1}
+      TF_PG_TICKET: ${TF_PG_TICKET:?Lancer scripts/Compose-Demo.ps1}
+      TF_PG_NOTIFICATION: ${TF_PG_NOTIFICATION:?Lancer scripts/Compose-Demo.ps1}
+      TF_PG_ASSISTANT: ${TF_PG_ASSISTANT:?Lancer scripts/Compose-Demo.ps1}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./compose/init-databases.sh:/docker-entrypoint-initdb.d/01-databases.sh:ro
+    healthcheck:
+      test: ["CMD", "pg_isready", "-h", "127.0.0.1", "-U", "postgres"]
+      interval: 3s
+      timeout: 4s
+      retries: 30
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.7
+    command: ["start-dev", "--import-realm"]
+    environment:
+      KC_DB: postgres
+      KC_DB_URL: jdbc:postgresql://postgres:5432/identity
+      KC_DB_USERNAME: identity
+      KC_DB_PASSWORD: ${TF_PG_IDENTITY:?Lancer scripts/Compose-Demo.ps1}
+      KC_BOOTSTRAP_ADMIN_USERNAME: admin-demo
+      KC_BOOTSTRAP_ADMIN_PASSWORD: ${TF_KC_ADMIN:?Lancer scripts/Compose-Demo.ps1}
+      KC_HOSTNAME: http://localhost:${TF_IDENTITY_PORT:-18180}
+      KC_HEALTH_ENABLED: "true"
+      JAVA_OPTS_APPEND: -XX:ActiveProcessorCount=2
+    ports:
+      - "127.0.0.1:${TF_IDENTITY_PORT:-18180}:8080"
+    volumes:
+      - ../.local-run/compose-rendu/realm.json:/opt/keycloak/data/import/ticketflow-realm.json:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "bash", "-c", "exec 3<>/dev/tcp/localhost/9000; printf 'GET /health/ready HTTP/1.0\\r\\n\\r\\n' >&3; grep -q '200 OK' <&3"]
+      interval: 5s
+      timeout: 4s
+      start_period: 30s
+      retries: 30
+
+  kafka:
+    image: apache/kafka:4.0.0
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: "false"
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_HEAP_OPTS: -Xms128m -Xmx256m
+    volumes:
+      - kafka-data:/var/lib/kafka/data
+    healthcheck:
+      test: ["CMD-SHELL", "bash -c 'true </dev/tcp/127.0.0.1/9092'"]
+      interval: 5s
+      timeout: 4s
+      start_period: 15s
+      retries: 30
+
+  kafka-topics:
+    image: apache/kafka:4.0.0
+    depends_on:
+      kafka:
+        condition: service_healthy
+    entrypoint: ["bash", "-ec"]
+    command:
+      - |
+        for topic in ticketflow.booking.confirmed.v1 ticketflow.booking.confirmed.v1.DLT; do
+          /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka:9092 --create --if-not-exists --topic "$$topic" --partitions 3 --replication-factor 1
+        done
+
+  config-server:
+    <<: *java
+    build:
+      context: ../.local-run/compose-rendu/build
+      dockerfile: Java.Dockerfile
+    command: [config-server.jar]
+    environment:
+      JAVA_TOOL_OPTIONS: -Xms32m -Xmx160m -XX:ActiveProcessorCount=2
+      TF_HEALTH_PORT: 8888
+      SPRING_PROFILES_ACTIVE: native,demo
+      SPRING_CLOUD_CONFIG_SERVER_NATIVE_SEARCH_LOCATIONS: file:/config-local
+    volumes:
+      - *jar-mount
+      - ./config-local:/config-local:ro
+
+  discovery-server:
+    <<: *java
+    command: [discovery-server.jar]
+    environment:
+      JAVA_TOOL_OPTIONS: -Xms32m -Xmx160m -XX:ActiveProcessorCount=2
+      TF_HEALTH_PORT: 8761
+      TF_HEALTH_PATH: /
+
+  customer-service:
+    <<: *java
+    command: [customer-service.jar]
+    environment:
+      <<: *service-env
+      TF_HEALTH_PORT: 8081
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/customer
+      SPRING_DATASOURCE_USERNAME: customer
+      SPRING_DATASOURCE_PASSWORD: ${TF_PG_CUSTOMER:?Lancer scripts/Compose-Demo.ps1}
+    depends_on: *service-depends
+
+  event-service:
+    <<: *java
+    command: [event-service.jar]
+    environment:
+      <<: *service-env
+      TF_HEALTH_PORT: 8082
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/event
+      SPRING_DATASOURCE_USERNAME: event
+      SPRING_DATASOURCE_PASSWORD: ${TF_PG_EVENT:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_INVENTORY_TOKEN: ${TF_INVENTORY:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_REPORT_TOKEN: ${TF_REPORT:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_NOTIFICATION_TOKEN: ${TF_NOTIFICATION:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_DEMO_SEED: "true"
+    depends_on: *service-depends
+
+  booking-service:
+    <<: *java
+    command: [booking-service.jar]
+    environment:
+      <<: *service-env
+      TF_HEALTH_PORT: 8083
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/booking
+      SPRING_DATASOURCE_USERNAME: booking
+      SPRING_DATASOURCE_PASSWORD: ${TF_PG_BOOKING:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_INVENTORY_TOKEN: ${TF_INVENTORY:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_PAYMENT_TOKEN: ${TF_PAYMENT:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_TICKET_TOKEN: ${TF_TICKET:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_REPORT_TOKEN: ${TF_REPORT:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_NOTIFICATION_TOKEN: ${TF_NOTIFICATION:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_TELEGRAMBOOKING_TOKEN: ${TF_TELEGRAMBOOKING:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_KAFKA_ENABLED: "true"
+      TICKETFLOW_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+    depends_on:
+      <<: *service-depends
+      kafka-topics:
+        condition: service_completed_successfully
+
+  payment-service:
+    <<: *java
+    command: [payment-service.jar]
+    environment:
+      <<: *service-env
+      TF_HEALTH_PORT: 8084
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/payment
+      SPRING_DATASOURCE_USERNAME: payment
+      SPRING_DATASOURCE_PASSWORD: ${TF_PG_PAYMENT:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_PAYMENT_TOKEN: ${TF_PAYMENT:?Lancer scripts/Compose-Demo.ps1}
+      SPRING_PROFILES_ACTIVE: demo
+    depends_on: *service-depends
+
+  ticket-service:
+    <<: *java
+    command: [ticket-service.jar]
+    environment:
+      <<: *service-env
+      TF_HEALTH_PORT: 8085
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/ticket
+      SPRING_DATASOURCE_USERNAME: ticket
+      SPRING_DATASOURCE_PASSWORD: ${TF_PG_TICKET:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_TICKET_TOKEN: ${TF_TICKET:?Lancer scripts/Compose-Demo.ps1}
+    depends_on: *service-depends
+
+  notification-service:
+    <<: *java
+    command: [notification-service.jar]
+    environment:
+      <<: *service-env
+      TF_HEALTH_PORT: 8086
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/notification
+      SPRING_DATASOURCE_USERNAME: notification
+      SPRING_DATASOURCE_PASSWORD: ${TF_PG_NOTIFICATION:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_NOTIFICATION_TOKEN: ${TF_NOTIFICATION:?Lancer scripts/Compose-Demo.ps1}
+      SPRING_PROFILES_ACTIVE: ${TICKETFLOW_NOTIFICATION_PROFILE:-demo}
+      TICKETFLOW_KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      TICKETFLOW_SMTP_HOST: ${TICKETFLOW_SMTP_HOST:-}
+      TICKETFLOW_SMTP_PORT: ${TICKETFLOW_SMTP_PORT:-587}
+      TICKETFLOW_SMTP_USER: ${TICKETFLOW_SMTP_USER:-}
+      TICKETFLOW_SMTP_PASSWORD: ${TICKETFLOW_SMTP_PASSWORD:-}
+      TICKETFLOW_SMTP_FROM: ${TICKETFLOW_SMTP_FROM:-}
+      TICKETFLOW_EMAIL_DELIVERY_URL: ${TICKETFLOW_EMAIL_DELIVERY_URL:-}
+      TICKETFLOW_EMAIL_DELIVERY_TOKEN: ${TICKETFLOW_EMAIL_DELIVERY_TOKEN:-}
+    depends_on:
+      <<: *service-depends
+      kafka-topics:
+        condition: service_completed_successfully
+
+  mcp-tool-server:
+    <<: *java
+    command: [mcp-tool-server.jar]
+    environment:
+      <<: *service-env
+      TF_HEALTH_PORT: 8087
+      TICKETFLOW_MCP_TOKEN: ${TF_MCP:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_MCPPERSONAL_TOKEN: ${TF_MCPPERSONAL:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_MCP_PERSONAL_ENABLED: ${TICKETFLOW_TELEGRAM_ENABLED:-true}
+      TICKETFLOW_TELEGRAMBOOKING_TOKEN: ${TF_TELEGRAMBOOKING:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_MCP_CATALOGUE_URL: http://event-service:8082
+      TICKETFLOW_MCP_BOOKING_URL: http://booking-service:8083
+    depends_on: *service-depends
+
+  assistant-service:
+    <<: *java
+    command: [assistant-service.jar]
+    environment:
+      <<: *service-env
+      TF_HEALTH_PORT: 8088
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/assistant
+      SPRING_DATASOURCE_USERNAME: assistant
+      SPRING_DATASOURCE_PASSWORD: ${TF_PG_ASSISTANT:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_MCP_TOKEN: ${TF_MCP:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_MCPPERSONAL_TOKEN: ${TF_MCPPERSONAL:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_TELEGRAMWEBHOOK_TOKEN: ${TF_TELEGRAMWEBHOOK:?Lancer scripts/Compose-Demo.ps1}
+      TICKETFLOW_ASSISTANT_MCP_URL: http://mcp-tool-server:8087
+      TICKETFLOW_TELEGRAM_ENABLED: ${TICKETFLOW_TELEGRAM_ENABLED:-true}
+      TICKETFLOW_TELEGRAM_DEMO: ${TICKETFLOW_TELEGRAM_DEMO:-true}
+      TICKETFLOW_LLM_URL: ${TICKETFLOW_LLM_URL:-}
+      TICKETFLOW_LLM_MODEL: ${TICKETFLOW_LLM_MODEL:-}
+      TICKETFLOW_LLM_API_KEY: ${TICKETFLOW_LLM_API_KEY:-}
+      TICKETFLOW_LLM_ALLOW_DOCKER_OLLAMA: ${TICKETFLOW_LLM_ALLOW_DOCKER_OLLAMA:-false}
+    depends_on: *service-depends
+
+  gateway:
+    <<: *java
+    command: [gateway.jar]
+    environment:
+      <<: *service-env
+      TF_HEALTH_PORT: 8080
+      TICKETFLOW_SUPPORT_CONFIG_HEALTH: http://config-server:8888/actuator/health
+      TICKETFLOW_SUPPORT_DISCOVERY_HEALTH: http://discovery-server:8761/actuator/health
+      TICKETFLOW_GATEWAY_ASSISTANT_URL: http://assistant-service:8088
+      TICKETFLOW_WEB_ORIGIN: http://localhost:${TF_WEB_PORT:-14200}
+      LOGGING_FILE_NAME: /audit/gateway.log
+      LOGGING_LOGBACK_ROLLINGPOLICY_MAX_HISTORY: 30
+      LOGGING_LOGBACK_ROLLINGPOLICY_TOTAL_SIZE_CAP: 50MB
+    volumes:
+      - *jar-mount
+      - audit-data:/audit
+    depends_on:
+      <<: *service-depends
+      keycloak:
+        condition: service_healthy
+      event-service:
+        condition: service_healthy
+      booking-service:
+        condition: service_healthy
+      payment-service:
+        condition: service_healthy
+      ticket-service:
+        condition: service_healthy
+      assistant-service:
+        condition: service_healthy
+
+  web:
+    image: ticketflow-rendu-web:local
+    build:
+      context: ../.local-run/compose-rendu/build
+      dockerfile: Web.Dockerfile
+    environment:
+      TF_OIDC_URL: http://localhost:${TF_IDENTITY_PORT:-18180}
+      NGINX_ENVSUBST_FILTER: ^TF_
+    ports:
+      - "127.0.0.1:${TF_WEB_PORT:-14200}:80"
+    depends_on:
+      gateway:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://127.0.0.1/"]
+      interval: 5s
+      timeout: 4s
+      retries: 20
+
+volumes:
+  postgres-data:
+  kafka-data:
+  audit-data:

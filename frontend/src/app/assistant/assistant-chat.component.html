@@ -1,0 +1,79 @@
+<button #launcher class="launcher" type="button" i18n-aria-label aria-label="Assistant du catalogue"
+  aria-haspopup="dialog" [attr.aria-expanded]="opened()" [attr.aria-controls]="opened() ? 'catalogue-chat' : null"
+  (click)="toggle()" (keydown.escape)="opened() && close()">
+  <span class="robot" aria-hidden="true"><span></span></span>
+</button>
+
+@if (opened()) {
+  <section id="catalogue-chat" class="chat" role="dialog" aria-labelledby="catalogue-chat-title"
+    (keydown.escape)="$event.stopPropagation(); close()">
+    <header>
+      <h2 id="catalogue-chat-title" i18n>Assistant du catalogue</h2>
+      <button class="close" type="button" (click)="close()" i18n>Fermer</button>
+    </header>
+
+    <div #transcript class="transcript" role="log" i18n-aria-label aria-label="Conversation" tabindex="0">
+      @if (messages().length) {
+        <button class="action" type="button" [disabled]="busy()" (click)="clear()" i18n>Effacer la conversation</button>
+      }
+      @if (!messages().length) {
+        <div class="bubble answer">
+          <p i18n>Cherchez un événement par nom, catégorie, ville, date ou budget.</p>
+          <p i18n>Les critères restent en mémoire pendant 15 minutes d’inactivité.</p>
+          <button class="action" type="button" (click)="showRecent()" i18n>Voir les événements récents</button>
+        </div>
+      }
+      @for (message of messages(); track $index) {
+        @if (message.kind === 'question') {
+          <p class="bubble question"><span class="sr-only" i18n>Vous : </span>{{ message.text }}</p>
+        } @else {
+          <div class="bubble answer" role="group" i18n-aria-label aria-label="Réponse de l’assistant">
+            <p>{{ message.text }}</p>
+            @if (message.criteria; as filters) {
+              @if (filters.category || filters.city || filters.from || filters.priceBelowMad != null || filters.startsAfter) {
+                <div class="criteria" role="group" i18n-aria-label aria-label="Critères appliqués">
+                  @if (filters.category) { <span>{{ filters.category }}</span> }
+                  @if (filters.city) { <span>{{ filters.city }}</span> }
+                  @if (filters.from && filters.to) { <span>Du {{ filters.from }} au {{ filters.to }}</span> }
+                  @if (filters.priceBelowMad != null) { <span>Moins de {{ filters.priceBelowMad }} DH</span> }
+                  @if (filters.startsAfter) { <span>Après {{ filters.startsAfter.slice(0, 5) }}</span> }
+                </div>
+              }
+            }
+            @for (event of message.events; track event.id) {
+              <article class="event">
+                <h3>{{ event.name }}</h3>
+                @if (event.startsAtLocal) { <p><time [attr.datetime]="event.startsAt">{{ formatDate(event.startsAtLocal) }}</time> (heure du Maroc)</p> }
+                @if (event.venue || event.city) { <p>{{ event.venue }}{{ event.venue && event.city ? ', ' : '' }}{{ event.city }}</p> }
+                @if (event.priceMad !== null) { <p>À partir de {{ event.priceMad }} MAD</p> }
+                <button class="action" type="button" [disabled]="busy()"
+                  [attr.aria-label]="'Voir la fiche de ' + event.name" (click)="openEvent(event.id)" i18n>Voir la fiche</button>
+              </article>
+            }
+          </div>
+        }
+      }
+      @if (busy()) { <p class="progress" role="status" i18n>Consultation du catalogue…</p> }
+      @if (detail(); as event) {
+        <section class="bubble answer event-detail" aria-labelledby="catalogue-chat-event">
+          <p i18n>Fiche de l’événement</p>
+          <h3 #detailHeading id="catalogue-chat-event" tabindex="-1">{{ event.name }}</h3>
+          @if (event.category) { <p>{{ event.category }}</p> }
+          @if (event.startsAtLocal) { <p><time [attr.datetime]="event.startsAt">{{ formatDate(event.startsAtLocal) }}</time> (heure du Maroc)</p> }
+          @if (event.venue || event.city) { <p>{{ event.venue }}{{ event.venue && event.city ? ', ' : '' }}{{ event.city }}</p> }
+          @if (event.priceMad !== null) { <p>À partir de {{ event.priceMad }} MAD</p> }
+          <p>{{ availability[event.availability] }}</p>
+          <a class="action" [routerLink]="['/evenements', event.id]" i18n>Ouvrir la page de l’événement</a>
+          <button class="action" type="button" (click)="closeEvent()" i18n>Fermer la fiche</button>
+        </section>
+      }
+    </div>
+
+    <form class="composer" (ngSubmit)="send()">
+      <label class="sr-only" for="catalogue-chat-input" i18n>Votre message</label>
+      <input #input id="catalogue-chat-input" name="query" type="text" [(ngModel)]="query"
+        maxlength="250" i18n-placeholder placeholder="Écrire un message…" autocomplete="off">
+      <button class="send" type="submit" [disabled]="busy() || !query.trim()" i18n>Envoyer</button>
+    </form>
+  </section>
+}

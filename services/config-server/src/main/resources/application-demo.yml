@@ -1,0 +1,7 @@
+# Opt-in only: the default Git-backed Config Server remains unchanged.
+spring:
+  cloud:
+    config:
+      server:
+        native:
+          search-locations: ${TICKETFLOW_CONFIG_DIR:file:./infra/config-local}

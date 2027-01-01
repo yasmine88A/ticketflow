@@ -1,0 +1,14 @@
+alter table bookings add column idempotency_key uuid;
+alter table bookings add column operation_id uuid;
+alter table bookings add column tier_id bigint;
+alter table bookings add column tier_label varchar(100);
+alter table bookings add column quantity integer check (quantity > 0);
+alter table bookings add column unit_price_mad numeric(10,2);
+alter table bookings add column total_mad numeric(20,2);
+alter table bookings add column requested_until timestamp with time zone;
+alter table bookings add column expires_at timestamp with time zone;
+alter table bookings add column next_attempt_at timestamp with time zone;
+alter table bookings add column outcome varchar(24);
+create unique index uq_booking_owner_key on bookings(owner_subject,idempotency_key);
+create unique index uq_booking_operation on bookings(operation_id);
+create index ix_bookings_retry on bookings(outcome,next_attempt_at,id);

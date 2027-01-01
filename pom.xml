@@ -20,15 +20,33 @@
 
     <properties>
         <java.version>21</java.version>
+        <!-- Preserves committed data when reopening an embedded database after a crash (H2 #4446). -->
+        <h2.version>2.6.260</h2.version>
         <spring-cloud.version>2025.1.2</spring-cloud.version>
+        <mcp-sdk.version>1.1.5</mcp-sdk.version>
+        <argLine></argLine>
     </properties>
 
     <modules>
         <module>services/customer-service</module>
         <module>services/gateway</module>
+        <module>services/discovery-server</module>
+        <module>services/config-server</module>
+        <module>services/event-service</module>
+        <module>services/booking-service</module>
+        <module>services/payment-service</module>
+        <module>services/ticket-service</module>
+        <module>services/notification-service</module>
+        <module>services/mcp-tool-server</module>
+        <module>services/assistant-service</module>
     </modules>
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>io.modelcontextprotocol.sdk</groupId>
+                <artifactId>mcp</artifactId>
+                <version>${mcp-sdk.version}</version>
+            </dependency>
             <dependency>
                 <groupId>org.springframework.cloud</groupId>
                 <artifactId>spring-cloud-dependencies</artifactId>
@@ -38,4 +56,25 @@
             </dependency>
         </dependencies>
     </dependencyManagement>
+
+    <build>
+        <plugins>
+            <plugin>
+                <artifactId>maven-dependency-plugin</artifactId>
+                <executions>
+                    <execution>
+                        <id>locate-test-agent</id>
+                        <phase>process-test-classes</phase>
+                        <goals><goal>properties</goal></goals>
+                    </execution>
+                </executions>
+            </plugin>
+            <plugin>
+                <artifactId>maven-surefire-plugin</artifactId>
+                <configuration>
+                    <argLine>@{argLine} "-javaagent:@{org.mockito:mockito-core:jar}"</argLine>
+                </configuration>
+            </plugin>
+        </plugins>
+    </build>
 </project>

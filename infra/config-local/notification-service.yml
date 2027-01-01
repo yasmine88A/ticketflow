@@ -1,0 +1,17 @@
+server:
+  port: 8086
+spring:
+  datasource:
+    url: jdbc:h2:file:${TICKETFLOW_DATA_DIR:./.local-data}/notifications;DB_CLOSE_ON_EXIT=FALSE;WRITE_DELAY=0
+    username: sa
+    password: ""
+  cloud:
+    openfeign:
+      client:
+        config:
+          booking-service:
+            connectTimeout: 1500
+            readTimeout: 2000
+          event-service:
+            connectTimeout: 1500
+            readTimeout: 2000

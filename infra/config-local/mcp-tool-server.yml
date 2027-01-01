@@ -1,0 +1,20 @@
+server:
+  address: 127.0.0.1
+  port: 8087
+spring:
+  cloud:
+    openfeign:
+      client:
+        config:
+          public-catalogue:
+            connectTimeout: 1000
+            readTimeout: 1800
+          personal-bookings:
+            connectTimeout: 1000
+            readTimeout: 1800
+
+ticketflow:
+  mcp:
+    catalogue-url: ${TICKETFLOW_MCP_CATALOGUE_URL:http://127.0.0.1:8082}
+    booking-url: ${TICKETFLOW_MCP_BOOKING_URL:http://127.0.0.1:8083}
+    personal-enabled: ${TICKETFLOW_MCP_PERSONAL_ENABLED:false}

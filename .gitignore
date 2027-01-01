@@ -14,3 +14,10 @@ out/
 # Logs & env
 *.log
 .env
+node_modules/
+frontend/dist/
+frontend/.angular/
+.local-data/
+.local-run/
+frontend/playwright-report/
+frontend/test-results/
